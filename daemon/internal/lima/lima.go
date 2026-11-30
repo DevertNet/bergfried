@@ -12,6 +12,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -230,6 +231,12 @@ func MountArgs(in, out, skills string) []string {
 func (c Client) EditMounts(ctx context.Context, name, in, out, skills string) error {
 	args := append([]string{"edit", "--tty=false", name}, MountArgs(in, out, skills)...)
 	_, err := c.R.Run(ctx, args...)
+	return err
+}
+
+// EditMemory sets the memory of a stopped instance (Lima refuses a running one).
+func (c Client) EditMemory(ctx context.Context, name string, gib float64) error {
+	_, err := c.R.Run(ctx, "edit", "--tty=false", name, "--memory", strconv.FormatFloat(gib, 'f', -1, 64))
 	return err
 }
 

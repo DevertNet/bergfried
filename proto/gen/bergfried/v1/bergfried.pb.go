@@ -758,7 +758,7 @@ func (x *GitCredentialResult) GetMessage() string {
 
 type GitHubActionRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	Action        string                 `protobuf:"bytes,1,opt,name=action,proto3" json:"action,omitempty"` // pr_create | pr_merge | ci_rerun | pr_view | ci_status
+	Action        string                 `protobuf:"bytes,1,opt,name=action,proto3" json:"action,omitempty"` // pr_create | pr_merge | ci_rerun | pr_view | pr_comments | ci_status | ci_logs
 	Repo          string                 `protobuf:"bytes,2,opt,name=repo,proto3" json:"repo,omitempty"`
 	Number        int64                  `protobuf:"varint,3,opt,name=number,proto3" json:"number,omitempty"` // pull request number
 	Title         string                 `protobuf:"bytes,4,opt,name=title,proto3" json:"title,omitempty"`
@@ -770,6 +770,7 @@ type GitHubActionRequest struct {
 	Branch        string                 `protobuf:"bytes,10,opt,name=branch,proto3" json:"branch,omitempty"` // ci_status filter
 	RunId         int64                  `protobuf:"varint,11,opt,name=run_id,json=runId,proto3" json:"run_id,omitempty"`
 	Reason        string                 `protobuf:"bytes,12,opt,name=reason,proto3" json:"reason,omitempty"`
+	JobId         int64                  `protobuf:"varint,13,opt,name=job_id,json=jobId,proto3" json:"job_id,omitempty"` // ci_logs: the log of this job (instead of the failed jobs of run_id)
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -886,6 +887,13 @@ func (x *GitHubActionRequest) GetReason() string {
 		return x.Reason
 	}
 	return ""
+}
+
+func (x *GitHubActionRequest) GetJobId() int64 {
+	if x != nil {
+		return x.JobId
+	}
+	return 0
 }
 
 type GitHubActionResult struct {
@@ -2696,7 +2704,7 @@ const file_bergfried_v1_bergfried_proto_rawDesc = "" +
 	"\x13GitCredentialResult\x12\x1a\n" +
 	"\busername\x18\x01 \x01(\tR\busername\x12\x1a\n" +
 	"\bpassword\x18\x02 \x01(\tR\bpassword\x12\x18\n" +
-	"\amessage\x18\x03 \x01(\tR\amessage\"\xa0\x02\n" +
+	"\amessage\x18\x03 \x01(\tR\amessage\"\xb7\x02\n" +
 	"\x13GitHubActionRequest\x12\x16\n" +
 	"\x06action\x18\x01 \x01(\tR\x06action\x12\x12\n" +
 	"\x04repo\x18\x02 \x01(\tR\x04repo\x12\x16\n" +
@@ -2710,7 +2718,8 @@ const file_bergfried_v1_bergfried_proto_rawDesc = "" +
 	"\x06branch\x18\n" +
 	" \x01(\tR\x06branch\x12\x15\n" +
 	"\x06run_id\x18\v \x01(\x03R\x05runId\x12\x16\n" +
-	"\x06reason\x18\f \x01(\tR\x06reason\"|\n" +
+	"\x06reason\x18\f \x01(\tR\x06reason\x12\x15\n" +
+	"\x06job_id\x18\r \x01(\x03R\x05jobId\"|\n" +
 	"\x12GitHubActionResult\x12/\n" +
 	"\averdict\x18\x01 \x01(\x0e2\x15.bergfried.v1.VerdictR\averdict\x12\x18\n" +
 	"\amessage\x18\x02 \x01(\tR\amessage\x12\x1b\n" +

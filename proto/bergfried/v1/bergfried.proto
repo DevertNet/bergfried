@@ -96,7 +96,7 @@ message GitCredentialResult {
   string message = 3;    // why there are no credentials
 }
 message GitHubActionRequest {
-  string action = 1;     // pr_create | pr_merge | ci_rerun | pr_view | ci_status
+  string action = 1;     // pr_create | pr_merge | ci_rerun | pr_view | pr_comments | ci_status | ci_logs
   string repo = 2;
   int64 number = 3;      // pull request number
   string title = 4;
@@ -108,6 +108,7 @@ message GitHubActionRequest {
   string branch = 10;    // ci_status filter
   int64 run_id = 11;
   string reason = 12;
+  int64 job_id = 13;     // ci_logs: the log of this job (instead of the failed jobs of run_id)
 }
 message GitHubActionResult {
   Verdict verdict = 1;

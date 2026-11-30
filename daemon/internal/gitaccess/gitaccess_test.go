@@ -98,6 +98,10 @@ func (f *fakeGH) handle(w http.ResponseWriter, r *http.Request) {
 	case strings.HasSuffix(p, "/pulls/5/merge") && r.Method == "PUT":
 		f.merged = append(f.merged, 5)
 		js(200, map[string]any{"merged": true, "message": "Pull Request successfully merged"})
+	case strings.HasSuffix(p, "/issues/5/comments") || strings.HasSuffix(p, "/pulls/5/reviews") || strings.HasSuffix(p, "/pulls/5/comments"):
+		js(200, []any{})
+	case strings.HasSuffix(p, "/actions/runs/3/jobs"):
+		js(200, map[string]any{"jobs": []any{}})
 	default:
 		js(500, map[string]string{"message": "unexpected " + r.Method + " " + p})
 	}
@@ -190,6 +194,35 @@ func (e *env) grantMany(sandbox string, repos []string, write bool, allow bool, 
 		e.t.Fatal(err)
 	}
 	return <-ch
+}
+
+func TestReadCommentsAndLogsNeedAGrantAndUseReadTokens(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	reqs := []ActionReq{{Action: ActPRComments, Repo: "o/r", Number: 5}, {Action: ActCILogs, Repo: "o/r", RunID: 3}}
+	for _, a := range reqs {
+		if r, err := e.s.Action(ctx, "shop", "", a); err != nil || r.OK || !strings.Contains(r.Message, "request_git_access") {
+			t.Fatalf("without a grant: %+v %v", r, err)
+		}
+	}
+	if m, _, _ := e.f.snapshot(); len(m) != 0 {
+		t.Fatal("no token without a grant", m)
+	}
+	e.grant("shop", "o/r", false, true, 10, false)
+	for i, perm := range []string{"pull_requests", "actions"} {
+		if r, err := e.s.Action(ctx, "shop", "", reqs[i]); err != nil || !r.OK {
+			t.Fatalf("%+v %v", r, err)
+		}
+		m, rev, _ := e.f.snapshot()
+		last := m[len(m)-1]
+		if len(last.Perms) != 1 || last.Perms[perm] != "read" || len(last.Repos) != 1 || rev[len(rev)-1] != last.Token {
+			t.Fatalf("one repository, one read permission, revoked after use: %+v %v", last, rev)
+		}
+	}
+	// another sandbox does not profit from the grant
+	if r, _ := e.s.Action(ctx, "blog", "", reqs[0]); r.OK {
+		t.Fatal("foreign sandbox")
+	}
 }
 
 func TestGrantCredentialAndRelease(t *testing.T) {
@@ -727,6 +760,42 @@ func TestWindowLimitsAndRefusals(t *testing.T) {
 	}
 	if _, err := e.s.OpenWindow(ctx, "shop", "not a repo", 60, Opts{}); err == nil {
 		t.Fatal("bad repo")
+	}
+}
+
+func TestWindowAbsorbsCoveredGrants(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	add := func(repo string, write, wf bool, min int) int64 {
+		id, err := e.st.AddGitGrant(store.GitGrant{Sandbox: "shop", Repo: repo, Write: write, Workflows: wf, Expires: e.clock().Add(time.Duration(min) * time.Minute)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	read, rw := add("o/r", false, false, 10), add("o/r", true, false, 30)
+	longer, wf := add("o/r", true, false, 600), add("o/r", true, true, 30)
+	other := add("o/second", true, false, 10)
+	otherSandbox, _ := e.st.AddGitGrant(store.GitGrant{Sandbox: "blog", Repo: "o/r", Write: true, Expires: e.clock().Add(10 * time.Minute)})
+	w, err := e.s.OpenWindow(ctx, "shop", "o/r", 120, Opts{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	open := func(id int64) bool {
+		g, _ := e.st.GetGitGrant(id)
+		return g.Ended == 0
+	}
+	if open(read) || open(rw) {
+		t.Fatal("read and write grants covered by the window must end")
+	}
+	if !open(longer) || !open(wf) || !open(other) || !open(otherSandbox) || !open(w.ID) {
+		t.Fatal("grants that are longer, need workflow files, belong to another repo or sandbox, and the window itself must stay")
+	}
+	if _, err := e.s.OpenWindow(ctx, "shop", "o/r", 120, Opts{Workflows: true}); err != nil {
+		t.Fatal(err)
+	}
+	if open(wf) {
+		t.Fatal("a window with workflow files covers the workflow grant")
 	}
 }
 

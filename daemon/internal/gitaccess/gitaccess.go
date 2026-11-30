@@ -198,7 +198,31 @@ func (s *Service) openWindow(sandbox, folder, repo string, minutes int, opt Opts
 		return WindowResult{}, err
 	}
 	s.audit("git.window.opened", sandbox, folder, fmt.Sprintf("task=%d %s minutes=%d merge=%v workflows=%v until=%s", id, repo, minutes, opt.Merge, opt.Workflows, exp.Format(time.RFC3339)))
+	s.absorbCovered(sandbox, repo, id, exp, opt.Workflows)
 	return WindowResult{ID: id, Expires: exp}, nil
+}
+
+// absorbCovered ends the plain read or write grants of the same repository that the new window already covers, so the Requests
+// page shows one entry instead of several: a grant is covered when it ends no later than the window and does not need workflow
+// files the window lacks. Grants that go beyond the window (longer, or with workflow files) stay.
+func (s *Service) absorbCovered(sandbox, repo string, window int64, until time.Time, workflows bool) {
+	gs, err := s.activeGrants(sandbox)
+	if err != nil {
+		return
+	}
+	absorbed := false
+	for _, g := range gs {
+		if g.Window || g.ID == window || !strings.EqualFold(g.Repo, repo) || g.Expires.After(until) || (g.Workflows && !workflows) {
+			continue
+		}
+		if ended, _ := s.S.EndGitGrant(g.ID, 1); ended {
+			s.audit("git.grant.absorbed", sandbox, g.Worktree, fmt.Sprintf("task=%d %s covered by full repo access task=%d", g.ID, g.Repo, window))
+			absorbed = true
+		}
+	}
+	if absorbed {
+		s.afterEnd(sandbox, repo) // the window keeps the owner's grants alive, so the token is replaced after the grace time
+	}
 }
 
 // notReady explains why nothing can be requested: no app, or the app is not installed on the repository.

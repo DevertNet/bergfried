@@ -237,6 +237,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /v1/sandboxes/start", s.simple("sandbox.start", func(ctx context.Context, n string, _ bool) error { return s.M.Start(ctx, n) }))
 	mux.HandleFunc("POST /v1/sandboxes/stop", s.simple("sandbox.stop", func(ctx context.Context, n string, _ bool) error { return s.M.Stop(ctx, n) }))
 	mux.HandleFunc("POST /v1/sandboxes/delete", s.simple("sandbox.delete", func(ctx context.Context, n string, f bool) error { return s.M.Delete(ctx, n, f) }))
+	mux.HandleFunc("POST /v1/sandboxes/memory", s.sandboxMemory)
 	mux.HandleFunc("POST /v1/sandboxes/pair", s.pair)
 	mux.HandleFunc("GET /v1/claude/folders", s.claudeFolders)
 	mux.HandleFunc("GET /v1/claude/browse", s.claudeBrowse)
@@ -467,6 +468,23 @@ func (s *Server) create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, 202, s.jobFor("sandbox.create", q.Name, func(ctx context.Context) error { return s.M.Create(ctx, q.Name, q.Repo, q.Import, q.Token) }))
+}
+
+// sandboxMemory changes the memory of a sandbox VM; a running VM is restarted (the app warns before it calls this).
+func (s *Server) sandboxMemory(w http.ResponseWriter, r *http.Request) {
+	var q struct {
+		Name      string `json:"name"`
+		MemoryGiB int    `json:"memory_gib"`
+	}
+	if err := decode(r, &q); err != nil {
+		fail(w, 400, err)
+		return
+	}
+	if err := sandbox.ValidName(q.Name); err != nil {
+		fail(w, 400, err)
+		return
+	}
+	writeJSON(w, 202, s.jobFor("sandbox.memory", q.Name, func(ctx context.Context) error { return s.M.SetMemory(ctx, q.Name, q.MemoryGiB) }))
 }
 
 // pair prepares the local OpenCode server and returns a one-time link for the desktop app.
