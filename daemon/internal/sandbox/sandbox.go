@@ -91,6 +91,8 @@ type Manager struct {
 	PreCheck  func(ctx context.Context, token, repoURL string) error
 	SaveToken func(sandbox, token string) error
 	DropToken func(sandbox string)
+	// HostMemory returns the memory of this computer in bytes (nil: ask macOS; tests replace it).
+	HostMemory func() int64
 }
 
 // baseStartTimeout: how long Lima may wait for the first start of a base VM (provisioning installs packages, Docker, Claude Code and OpenCode).

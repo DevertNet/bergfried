@@ -691,3 +691,12 @@
 "Files" = "Dateien";
 "The two folders shared with this sandbox: in (read-only for the VM, files you approved) and out (the assistant can write here)." = "Die zwei Ordner, die mit dieser Sandbox geteilt werden: in (für die VM nur lesbar, von dir freigegebene Dateien) und out (hier kann der Assistent schreiben).";
 "The folder %@ does not exist yet." = "Der Ordner %@ existiert noch nicht.";
+"Apply" = "Übernehmen";
+"Change memory …" = "RAM ändern …";
+"Changing memory …" = "RAM wird geändert …";
+"Memory (RAM)" = "Arbeitsspeicher (RAM)";
+"Memory of “%@”" = "Arbeitsspeicher von „%@“";
+"Restart VM and apply" = "VM neu starten und übernehmen";
+"The VM is stopped. The new value applies at the next start." = "Die VM ist gestoppt. Der neue Wert gilt ab dem nächsten Start.";
+"The VM will be restarted. Everything running in it is stopped: Claude sessions in the middle of a task, commands, servers and containers. Save your work first. Claude entries that were on and the OpenCode service are started again." = "Die VM wird neu gestartet. Alles, was darin läuft, wird beendet: Claude-Sessions mitten in einer Aufgabe, Befehle, Server und Container. Sichere vorher deine Arbeit. Eingeschaltete Claude-Einträge und der OpenCode-Dienst werden wieder gestartet.";
+"This Mac has %lld GiB. All running VMs share it with macOS." = "Dieser Mac hat %lld GiB. Alle laufenden VMs teilen sie sich mit macOS.";

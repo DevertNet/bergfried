@@ -224,6 +224,7 @@ struct IDBody: Encodable { var id: Int64 }
 struct ChannelBody: Encodable { var channel: String }
 struct ExtendBody: Encodable { var id: Int64; var minutes: Int }
 struct NameBody: Encodable { var name: String; var repo: String = ""; var force: Bool = false; var importPath: String = ""; var githubToken: String = ""; }
+struct MemoryBody: Encodable { var name: String; var memory_gib: Int }
 struct PathBody: Encodable { var path: String }
 struct ImportPreview: Codable { var files: Int64; var bytes: Int64 }
 struct YAMLBody: Encodable { var yaml: String }

@@ -155,11 +155,14 @@ struct SandboxesView: View {
 }
 
 extension AppModel {
+    /// Jobs that start, stop or restart the VM.
+    func isTransitionJob(_ key: String) -> Bool { ["start|", "stop|", "memory|"].contains { key.hasPrefix($0) } }
+
     /// The sandbox is fully started: running, no start/stop job, and the daemon's probe of the VM has answered.
     /// Until then Claude/OpenCode state is not shown (it would be stale or an error from a VM that is still booting).
     func isReady(_ s: SandboxInfo) -> Bool {
         s.running && s.probeError == nil && s.claudeInstalled != nil
-            && !jobs(of: s.name).contains { $0.key.hasPrefix("start|") || $0.key.hasPrefix("stop|") }
+            && !jobs(of: s.name).contains { isTransitionJob($0.key) }
     }
 }
 
@@ -167,6 +170,7 @@ struct SandboxCard: View {
     @EnvironmentObject var model: AppModel
     let s: SandboxInfo
     let delete: () -> Void
+    @Local private var showMemory = false
     var busy: String? { model.jobs(of: s.name).first?.label }
 
     var body: some View {
@@ -185,10 +189,11 @@ struct SandboxCard: View {
         .padding(16)
         .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 12))
         .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.secondary.opacity(0.18)))
+        .sheet(isPresented: $showMemory) { MemorySheet(s: s) }
     }
 
     var transitioning: Bool {
-        model.jobs(of: s.name).contains { $0.key.hasPrefix("start|") || $0.key.hasPrefix("stop|") }
+        model.jobs(of: s.name).contains { model.isTransitionJob($0.key) }
     }
 
     var header: some View {
@@ -212,7 +217,12 @@ struct SandboxCard: View {
             HStack(spacing: 14) {
                 Text(s.vm).font(.caption.monospaced())
                 Label("\(s.cpus) CPU", systemImage: "cpu")
-                Label(formatBytes(s.memory) + " RAM", systemImage: "memorychip")
+                HStack(spacing: 4) {
+                    Label(formatBytes(s.memory) + " RAM", systemImage: "memorychip")
+                    Button { showMemory = true } label: { Image(systemName: "pencil") }
+                        .buttonStyle(.borderless).disabled(busy != nil)
+                        .help(L("Change memory …")).accessibilityLabel(L("Change memory …"))
+                }
                 diskLabel
                 Text(L("Template r%lld", s.templateVersion))
             }
@@ -284,6 +294,57 @@ struct SandboxCard: View {
     }
 
     func report(_ e: String?) { if let e { model.setBanner(e) } }
+}
+
+/// Changes the memory of a sandbox VM. A running VM has to restart for it, which the sheet says before the user confirms.
+struct MemorySheet: View {
+    @EnvironmentObject var model: AppModel
+    @Environment(\.dismiss) var dismiss
+    let s: SandboxInfo
+    @Local private var gib = 0
+
+    static let gibBytes: Int64 = 1 << 30
+    var current: Int { Int((Double(s.memory) / Double(Self.gibBytes)).rounded()) }
+    /// 2 GiB stay free for macOS (the daemon enforces the same limit).
+    var maximum: Int { max(2, Int(Int64(ProcessInfo.processInfo.physicalMemory) / Self.gibBytes) - 2) }
+    var choices: [Int] {
+        Array(Set([2, 4, 6, 8, 10, 12, 16, 20, 24, 32, 48, 64, 96, 128].filter { $0 <= maximum } + [current])).sorted()
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text(L("Memory of “%@”", s.name)).font(.title3.bold())
+            Picker("Memory (RAM)", selection: $gib) {
+                ForEach(choices, id: \.self) { Text(verbatim: "\($0) GiB").tag($0) }
+            }
+            Text(L("This Mac has %lld GiB. All running VMs share it with macOS.", Int(Int64(ProcessInfo.processInfo.physicalMemory) / Self.gibBytes)))
+                .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            if s.running {
+                Label("The VM will be restarted. Everything running in it is stopped: Claude sessions in the middle of a task, commands, servers and containers. Save your work first. Claude entries that were on and the OpenCode service are started again.", systemImage: "exclamationmark.triangle.fill")
+                    .font(.callout).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
+            } else {
+                Text("The VM is stopped. The new value applies at the next start.")
+                    .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+            HStack {
+                Spacer()
+                Button("Cancel", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
+                Button(s.running ? L("Restart VM and apply") : L("Apply")) { apply() }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(gib == current || gib == 0 || !model.jobs(of: s.name).isEmpty)
+            }
+        }
+        .padding(20).frame(width: 440)
+        .onAppear { gib = current }
+    }
+
+    func apply() {
+        let name = s.name, value = gib
+        dismiss()
+        Task {
+            if let e = await model.runJob(AppModel.jobKey("memory", name), L("Changing memory …"), "/v1/sandboxes/memory", MemoryBody(name: name, memory_gib: value)) { model.setBanner(e) }
+        }
+    }
 }
 
 struct RuntimeIcon: View {
