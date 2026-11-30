@@ -730,6 +730,42 @@ func TestWindowLimitsAndRefusals(t *testing.T) {
 	}
 }
 
+func TestWindowAbsorbsCoveredGrants(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	add := func(repo string, write, wf bool, min int) int64 {
+		id, err := e.st.AddGitGrant(store.GitGrant{Sandbox: "shop", Repo: repo, Write: write, Workflows: wf, Expires: e.clock().Add(time.Duration(min) * time.Minute)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	read, rw := add("o/r", false, false, 10), add("o/r", true, false, 30)
+	longer, wf := add("o/r", true, false, 600), add("o/r", true, true, 30)
+	other := add("o/second", true, false, 10)
+	otherSandbox, _ := e.st.AddGitGrant(store.GitGrant{Sandbox: "blog", Repo: "o/r", Write: true, Expires: e.clock().Add(10 * time.Minute)})
+	w, err := e.s.OpenWindow(ctx, "shop", "o/r", 120, Opts{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	open := func(id int64) bool {
+		g, _ := e.st.GetGitGrant(id)
+		return g.Ended == 0
+	}
+	if open(read) || open(rw) {
+		t.Fatal("read and write grants covered by the window must end")
+	}
+	if !open(longer) || !open(wf) || !open(other) || !open(otherSandbox) || !open(w.ID) {
+		t.Fatal("grants that are longer, need workflow files, belong to another repo or sandbox, and the window itself must stay")
+	}
+	if _, err := e.s.OpenWindow(ctx, "shop", "o/r", 120, Opts{Workflows: true}); err != nil {
+		t.Fatal(err)
+	}
+	if open(wf) {
+		t.Fatal("a window with workflow files covers the workflow grant")
+	}
+}
+
 func TestRequestAllowedAsWindow(t *testing.T) {
 	e := newEnv(t)
 	ctx := context.Background()
