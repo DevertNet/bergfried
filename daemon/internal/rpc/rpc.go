@@ -136,7 +136,7 @@ func (s *sandboxServer) GitHubAction(ctx context.Context, r *pb.GitHubActionRequ
 		return nil, errNoGitApp
 	}
 	res, err := s.git.Action(ctx, s.sandbox, s.folder(ctx), gitaccess.ActionReq{Action: r.Action, Repo: r.Repo, Number: int(r.Number), Title: r.Title,
-		Head: r.Head, Base: r.Base, Body: r.Body, Draft: r.Draft, Method: r.Method, Branch: r.Branch, RunID: r.RunId, Reason: r.Reason})
+		Head: r.Head, Base: r.Base, Body: r.Body, Draft: r.Draft, Method: r.Method, Branch: r.Branch, RunID: r.RunId, JobID: r.JobId, Reason: r.Reason})
 	if err != nil {
 		return nil, err
 	}
