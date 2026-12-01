@@ -33,6 +33,20 @@ final class AppModel: ObservableObject {
         }.sorted { $0.key < $1.key }
     }
 
+    /// A folder in the form the job keys use ("work/x"), whatever the user typed ("~/work/x/").
+    static func folderItem(_ folder: String) -> String {
+        var f = folder.trimmingCharacters(in: .whitespaces)
+        if f.hasPrefix("~/") { f.removeFirst(2) }
+        while f.hasSuffix("/") { f.removeLast() }
+        return f
+    }
+
+    /// Jobs that concern the sandbox as a whole; only they make its card and list entry look busy. Jobs for one folder,
+    /// Claude or OpenCode are shown where they happen.
+    func sandboxJob(of sandbox: String) -> (key: String, label: String)? {
+        jobs(of: sandbox).first { j in ["create|", "start|", "stop|", "memory|", "del|"].contains { j.key.hasPrefix($0) } }
+    }
+
     var pendingCount: Int { requests.count }
     private var started = false
     private var notified = Set<Int64>()

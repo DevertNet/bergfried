@@ -20,7 +20,7 @@ struct SandboxesView: View {
             VStack(alignment: .leading, spacing: 2) {
                 ForEach(creating, id: \.name) { c in listRow(name: c.name, color: .orange, sub: c.step) }
                 ForEach(model.sandboxes.sorted { $0.name < $1.name }) { sb in
-                    let job = model.jobs(of: sb.name).first
+                    let job = model.sandboxJob(of: sb.name)
                     let color: Color = job != nil ? .orange : (sb.running ? .green : .gray)
                     let claudeN = sb.claudeSessions.filter { $0.running == true }.count
                     let sub = job?.label ?? (sb.running ? (claudeN > 0 ? L("running in %lld folder(s)", claudeN) : L("Running")) : L("Stopped"))
@@ -171,13 +171,15 @@ struct SandboxCard: View {
     let s: SandboxInfo
     let delete: () -> Void
     @Local private var showMemory = false
-    var busy: String? { model.jobs(of: s.name).first?.label }
+    var busy: String? { model.sandboxJob(of: s.name)?.label }
+    /// Any job of the sandbox, also one for a single folder: stopping, deleting and changing memory wait for it.
+    var anyJob: Bool { !model.jobs(of: s.name).isEmpty }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             header
             meta
-            if let k = model.jobs(of: s.name).first?.key { JobOutput(key: k) }
+            if let k = (model.sandboxJob(of: s.name) ?? model.jobs(of: s.name).first)?.key { JobOutput(key: k) }
             if s.probeError != nil, s.running {
                 Text("VM status currently unavailable (the VM may still be starting).").font(.caption).foregroundStyle(.secondary)
             }
@@ -220,7 +222,7 @@ struct SandboxCard: View {
                 HStack(spacing: 4) {
                     Label(formatBytes(s.memory) + " RAM", systemImage: "memorychip")
                     Button { showMemory = true } label: { Image(systemName: "pencil") }
-                        .buttonStyle(.borderless).disabled(busy != nil)
+                        .buttonStyle(.borderless).disabled(anyJob)
                         .help(L("Change memory …")).accessibilityLabel(L("Change memory …"))
                 }
                 diskLabel
@@ -267,7 +269,7 @@ struct SandboxCard: View {
 
     @ViewBuilder var actions: some View {
         if s.running {
-            Button("Stop") { Task { report(await model.runJob(AppModel.jobKey("stop", s.name), L("Stopping …"), "/v1/sandboxes/stop", NameBody(name: s.name))) } }
+            Button("Stop") { Task { report(await model.runJob(AppModel.jobKey("stop", s.name), L("Stopping …"), "/v1/sandboxes/stop", NameBody(name: s.name))) } }.disabled(anyJob)
             Menu {
                 Button(L("Shell in the VM (%@)", Terminal.appName)) { report(Terminal.shell(vm: s.vm)) }
                 Button("Copy SSH command") {
@@ -282,7 +284,7 @@ struct SandboxCard: View {
             Button("Open “out” folder (files from the assistant) in Finder") { openShared("out") }
         } label: { Label("Files", systemImage: "folder") }
             .help(L("The two folders shared with this sandbox: in (read-only for the VM, files you approved) and out (the assistant can write here)."))
-        Button(role: .destructive, action: delete) { Image(systemName: "trash") }
+        Button(role: .destructive, action: delete) { Image(systemName: "trash") }.disabled(anyJob)
     }
 
     /// Opens ~/.bergfried/sandboxes/<name>/shared/<in|out> in Finder.
@@ -367,7 +369,7 @@ struct ClaudeServiceCard: View {
     var canStart: Bool { model.isReady(s) && s.claudeInstalled == true && s.claudeLoggedIn == true }
     var runningCount: Int { s.claudeSessions.filter { $0.running == true }.count }
     var restartReasons: [String] { Array(Set(s.claudeSessions.filter { $0.running == true }.flatMap { $0.restartReasons ?? [] })).sorted() }
-    var busy: String? { model.jobs(of: s.name).first(where: { $0.key.hasPrefix("claude-") })?.label }
+    var busy: String? { model.jobs(of: s.name).first(where: { $0.key.hasPrefix("claude-start|") })?.label }
 
     var status: (String, Color) {
         if !s.running { return (L("not checked – start the sandbox"), .secondary) }
@@ -672,7 +674,7 @@ struct StartClaudeSheet: View {
                 Button(L("Start Claude")) {
                     let folder = chosen, name = sandbox.name
                     dismiss()
-                    Task { if let e = await model.runJob(AppModel.jobKey("claude-start", name, folder), L("Starting Claude …"), "/v1/claude/start", ClaudeBody(sandbox: name, folder: folder)) { model.setBanner(e) } }
+                    Task { if let e = await model.runJob(AppModel.jobKey("claude-start", name, AppModel.folderItem(folder)), L("Starting Claude …"), "/v1/claude/start", ClaudeBody(sandbox: name, folder: folder)) { model.setBanner(e) } }
                 }.disabled(chosen.isEmpty).keyboardShortcut(.defaultAction)
             }
         }

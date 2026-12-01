@@ -125,13 +125,12 @@ struct FolderRow: View {
     var w: ClaudeInfo? { r.w }
     var running: Bool { w?.running == true }
     var canStart: Bool { s.running && s.claudeInstalled == true && s.claudeLoggedIn == true }
-    var busy: String? {
-        model.jobs(of: s.name).first(where: {
-            let item = $0.key.split(separator: "|", omittingEmptySubsequences: false).last.map(String.init)
-            return item == r.base || (w != nil && item == w!.name)
-        })?.label
+    /// The job of this folder (matched by the full folder: two folders may share their last part).
+    var job: (key: String, label: String)? {
+        model.jobs(of: s.name).first { $0.key.split(separator: "|", omittingEmptySubsequences: false).last.map(String.init) == r.folder }
     }
-    var sandboxBusy: Bool { !model.jobs(of: s.name).isEmpty }
+    var busy: String? { job?.label }
+    var starting: Bool { job?.key.hasPrefix("claude-start|") == true }
 
     var state: (color: Color, text: String) {
         if !s.running { return (.gray, L("Sandbox stopped")) }
@@ -151,7 +150,7 @@ struct FolderRow: View {
         if s.claudeInstalled == false { return (.gray, L("Claude is not installed")) }
         if s.claudeInstalled == nil || s.claudeLoggedIn == nil { return (.gray, L("checking …")) }
         if s.claudeLoggedIn != true { return (.orange, L("Claude is not signed in")) }
-        if sandboxBusy { return (.orange, L("starting …")) }
+        if starting { return (.orange, L("starting …")) }
         return (.gray, L("Claude not started"))
     }
 
@@ -249,17 +248,17 @@ struct FolderRow: View {
     }
 
     func claudeJob(_ action: String, _ step: String, _ path: String) {
-        let key = AppModel.jobKey("claude-\(action)", s.name, w?.name ?? r.base)
+        let key = AppModel.jobKey("claude-\(action)", s.name, r.folder)
         Task { if let e = await model.runJob(key, step, path, ClaudeBody(sandbox: s.name, folder: r.folder)) { model.setBanner(e) } }
     }
 
     func removeEntry() {
-        Task { if let e = await model.runJob(AppModel.jobKey("claude-remove", s.name, w?.name ?? r.base), L("Removing entry …"), "/v1/claude/remove", ClaudeRemoveBody(sandbox: s.name, folder: r.folder)) { model.setBanner(e) } }
+        Task { if let e = await model.runJob(AppModel.jobKey("claude-remove", s.name, r.folder), L("Removing entry …"), "/v1/claude/remove", ClaudeRemoveBody(sandbox: s.name, folder: r.folder)) { model.setBanner(e) } }
     }
 
     func deleteFolder(force: Bool) {
         Task {
-            let e = await model.runJob(AppModel.jobKey("folder-delete", s.name, r.base), L("Deleting folder …"), "/v1/folders/delete", FolderBody(sandbox: s.name, folder: r.folder, force: force))
+            let e = await model.runJob(AppModel.jobKey("folder-delete", s.name, r.folder), L("Deleting folder …"), "/v1/folders/delete", FolderBody(sandbox: s.name, folder: r.folder, force: force))
             if let e { if e.contains("unpushed") { forceMsg = e } else { model.setBanner(e) } }
         }
     }
@@ -303,7 +302,7 @@ struct NewFolderSheet: View {
                 Button(L("Cancel")) { dismiss() }.keyboardShortcut(.cancelAction)
                 Button(L("Create")) {
                     let body = FolderBody(sandbox: s.name, name: trimmedName, gitUrl: clone ? trimmedURL : "")
-                    let key = AppModel.jobKey("folder-create", s.name, trimmedName.isEmpty ? "new" : trimmedName)
+                    let key = AppModel.jobKey("folder-create", s.name, trimmedName.isEmpty ? "new" : "work/" + trimmedName)
                     dismiss()
                     Task { if let e = await model.runJob(key, clone ? L("Cloning repository …") : L("Creating folder …"), "/v1/folders/create", body) { model.setBanner(e) } }
                 }.disabled(!valid).keyboardShortcut(.defaultAction)
@@ -384,7 +383,7 @@ struct TransferFolderSheet: View {
 
     func start() {
         let body = FolderBody(sandbox: s.name, folder: folder, name: name, target: target, move: move)
-        let key = AppModel.jobKey("folder-\(move ? "move" : "copy")", s.name, folder.split(separator: "/").last.map(String.init) ?? folder)
+        let key = AppModel.jobKey("folder-\(move ? "move" : "copy")", s.name, folder)
         let step = move ? L("Moving to %@ …", target) : L("Copying to %@ …", target)
         dismiss()
         Task { if let e = await model.runJob(key, step, "/v1/folders/transfer", body) { model.setBanner(e) } }
