@@ -47,6 +47,7 @@ const usage = `bergfriedd – Bergfried CLI
     claude list <sandbox>         folders with Claude sessions
     claude start|stop|restart|remove <sandbox> <folder>   Claude in a folder
     opencode start|stop <sandbox>              the sandbox-wide OpenCode service
+    browser start|stop|reset <sandbox>         the visible browser (Neko) of a sandbox; reset deletes its logins
     login <sandbox> [claude|opencode]   sign in the assistant CLI in the VM (once per runtime)
     pair <sandbox>                 one-time link for the OpenCode desktop app
     attach <sandbox>              open the sandbox's tmux
@@ -191,6 +192,19 @@ func run(cmd string, args []string) error {
 			return m.OpenCodeStop(ctx, args[1])
 		}
 		return errors.New("nutze: opencode start|stop <sandbox>")
+	case "browser":
+		if err := need(2); err != nil {
+			return errors.New("nutze: browser start|stop|reset <sandbox>")
+		}
+		switch args[0] {
+		case "start":
+			return m.BrowserStart(ctx, args[1])
+		case "stop":
+			return m.BrowserStop(ctx, args[1])
+		case "reset":
+			return m.BrowserReset(ctx, args[1])
+		}
+		return errors.New("nutze: browser start|stop|reset <sandbox>")
 	case "pair":
 		if err := need(1); err != nil {
 			return err

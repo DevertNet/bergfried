@@ -147,6 +147,7 @@ func (s *Store) migrate() error {
 	}()
 	_, err := s.DB.Exec(`
 CREATE TABLE IF NOT EXISTS sandboxes(name TEXT PRIMARY KEY, vm TEXT NOT NULL, repo TEXT, template_version INTEGER NOT NULL, created INTEGER NOT NULL, seeded INTEGER NOT NULL DEFAULT 0, opencode_port INTEGER NOT NULL DEFAULT 0, opencode INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS browsers(sandbox TEXT PRIMARY KEY, enabled INTEGER NOT NULL DEFAULT 0, web_port INTEGER NOT NULL DEFAULT 0, rtc_port INTEGER NOT NULL DEFAULT 0, password TEXT NOT NULL DEFAULT '');
 CREATE TABLE IF NOT EXISTS worktrees(sandbox TEXT NOT NULL, name TEXT NOT NULL, path TEXT NOT NULL, compose_project TEXT NOT NULL, created INTEGER NOT NULL, claude INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(sandbox,name));
 CREATE TABLE IF NOT EXISTS requests(id INTEGER PRIMARY KEY AUTOINCREMENT, sandbox TEXT NOT NULL, worktree TEXT, kind TEXT NOT NULL, path TEXT NOT NULL, reason TEXT, status TEXT NOT NULL, created INTEGER NOT NULL, bytes INTEGER NOT NULL DEFAULT 0, files INTEGER NOT NULL DEFAULT 0, extra TEXT);
 CREATE TABLE IF NOT EXISTS ssh_grants(id INTEGER PRIMARY KEY AUTOINCREMENT, sandbox TEXT NOT NULL, worktree TEXT, host TEXT NOT NULL, key_fp TEXT NOT NULL, user TEXT NOT NULL, hostkeys TEXT NOT NULL, expires INTEGER NOT NULL, per_conn INTEGER NOT NULL, revoked INTEGER NOT NULL DEFAULT 0, created INTEGER NOT NULL);
@@ -200,6 +201,9 @@ func (s *Store) DeleteSandbox(name string) error {
 		return err
 	}
 	if _, err := s.DB.Exec(`DELETE FROM helper_stamps WHERE sandbox=?`, name); err != nil {
+		return err
+	}
+	if _, err := s.DB.Exec(`DELETE FROM browsers WHERE sandbox=?`, name); err != nil {
 		return err
 	}
 	// Git tokens of the sandbox stay until the daemon has revoked them (git_tokens.revoke_at); grants end with the sandbox.
@@ -522,5 +526,57 @@ func (s *Store) SetSeeded(name string) error {
 func (s *Store) Backup(dst string) error {
 	_ = os.Remove(dst)
 	_, err := s.DB.Exec(`VACUUM INTO ?`, dst)
+	return err
+}
+
+// Browser is the per-sandbox browser service (Neko in the VM): local ports on the Mac and the
+// generated password the app uses to log in. Enabled means "should run".
+type Browser struct {
+	Sandbox  string
+	Enabled  bool
+	WebPort  int
+	RTCPort  int
+	Password string
+}
+
+// GetBrowser returns the browser row of a sandbox; a sandbox without one yields a zero value.
+func (s *Store) GetBrowser(sandbox string) (Browser, error) {
+	b := Browser{Sandbox: sandbox}
+	var en int
+	err := s.DB.QueryRow(`SELECT enabled,web_port,rtc_port,password FROM browsers WHERE sandbox=?`, sandbox).Scan(&en, &b.WebPort, &b.RTCPort, &b.Password)
+	if err == sql.ErrNoRows {
+		return b, nil
+	}
+	b.Enabled = en != 0
+	return b, err
+}
+
+// ListBrowsers returns all browser rows (to avoid port clashes between sandboxes).
+func (s *Store) ListBrowsers() ([]Browser, error) {
+	rows, err := s.DB.Query(`SELECT sandbox,enabled,web_port,rtc_port,password FROM browsers`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Browser
+	for rows.Next() {
+		var b Browser
+		var en int
+		if err := rows.Scan(&b.Sandbox, &en, &b.WebPort, &b.RTCPort, &b.Password); err != nil {
+			return nil, err
+		}
+		b.Enabled = en != 0
+		out = append(out, b)
+	}
+	return out, rows.Err()
+}
+
+// SaveBrowser inserts or replaces the browser row of a sandbox.
+func (s *Store) SaveBrowser(b Browser) error {
+	en := 0
+	if b.Enabled {
+		en = 1
+	}
+	_, err := s.DB.Exec(`INSERT OR REPLACE INTO browsers(sandbox,enabled,web_port,rtc_port,password) VALUES(?,?,?,?,?)`, b.Sandbox, en, b.WebPort, b.RTCPort, b.Password)
 	return err
 }
