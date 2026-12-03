@@ -13,6 +13,7 @@ An assistant (or anything it runs, including prompt-injected instructions) misus
 | Use your SSH keys | Only during a grant you create (time window, key, target host key). The private key never leaves the Mac. Keys that are not loaded in your ssh-agent can be granted too, but only with the passphrase you type for that grant (see below). A **password grant** is the one case where a secret does reach the VM (see below). |
 | Move data between sandboxes | **Never by itself.** Copying/moving a folder to another sandbox exists only in the app (no MCP tool). It runs through the daemon from VM to VM, so a sandbox cannot reach another sandbox's files on its own. |
 | Use GitHub | Only through **your GitHub App** (see below): a short-lived token while a git grant you approved is active; merge, pull requests and CI re-runs run in the daemon after you allowed each one. |
+| Use a browser | Only the sandbox's own Chromium, if you switched it on. It sees and uses **every login you make in it** (cookies are persistent). |
 | Reach the network | Yes (the VM has normal outbound access). |
 | `sudo` in the VM | Yes (Lima default); assistants are told to install missing software themselves with `sudo apt-get install`. The boundary is the VM, not the Linux user. |
 
@@ -64,10 +65,19 @@ Releases are not technically gated: a push to `dev` or a tag `vX.Y.Z` publishes 
 ## OpenCode desktop connection
 OpenCode is connected to the OpenCode desktop app with a **one-time pairing link** created by `opencode pair` (without `--remote`). The OpenCode server listens on a stable per-sandbox port on `0.0.0.0` **inside the VM**; Lima forwards it to `127.0.0.1` on the Mac. The link therefore only works on your Mac, not from the internet or the local network. It is valid for 5 minutes and can be used once; the authenticated connection is stored for 30 days. Bergfried uses a dedicated port per sandbox (42000–42999), not the OpenCode default 49374: a local OpenCode service on the Mac can occupy 49374, and a link on that port is not from Bergfried. The daemon restarts the shared service before creating the link and rejects a link on the wrong port. Anyone with access to your Mac during those 5 minutes could use the link, so create it when you need it. The link grants control over all OpenCode sessions in that sandbox (one service, all folders). `--remote` (internet exposure) is never used by Bergfried.
 
+## Browser (deliberate trade-off: the assistant can use the logins)
+The Browser card starts a visible Chromium ([Neko](https://github.com/m1k1o/neko), pinned image `ghcr.io/m1k1o/neko/chromium:3.2.0`) as a compose project in the VM (`~/.bergfried-browser`). You watch and sign in through the Mac's loopback; the assistant drives the same Chromium with Playwright MCP over the Chrome DevTools Protocol (CDP).
+- **Logins are available to the assistant.** CDP has no authentication and exposes all cookies, so whatever you sign in to in that browser (and the persistent profile volume that keeps it across restarts) can be used or read by the assistant and by anything else in the VM. Use throw-away or low-privilege accounts. "Delete logins" on the card removes the profile.
+- **Ports:** the web UI and the WebRTC mux (UDP and TCP, one number inside and outside) are published on the VM's `127.0.0.1` only; Lima forwards them to `127.0.0.1` on the Mac (per sandbox: web 43000–43499, WebRTC 43500–43999, assigned by the daemon). Nothing listens on the VM's LAN address. **CDP is published only on the compose bridge gateway** (`172.29.200.1`, fixed subnet): the spike showed Lima forwards ports on the VM's loopback to the Mac but not bridge-gateway ports, so no process on the Mac can reach CDP. A unit test checks that no published port lacks a bind address.
+- **Password:** the web UI needs a password; the daemon generates one per sandbox (stored in the daemon's database and in the VM's `.env`). The app opens `http://127.0.0.1:<port>/?usr=admin&pwd=…` in your default browser; other local processes of your Mac user could reach the port, but not without the password.
+- **No STUN/ICE servers** are configured (loopback only). The image's own policy force-installs two Chrome Web Store extensions; the browser is not hardened beyond that. Chromium runs with `--no-sandbox` inside the container (Neko default); the VM is the isolation boundary.
+- The browser has the VM's network position (the assistant can open any URL the VM can reach). Domain approval needs the egress proxy (roadmap).
+
 ## Logs
 `~/.bergfried/daemon.log` and the app's Diagnostics pane contain error texts, paths and VM names, not tokens or file contents; check before pasting a log somewhere public. The log endpoint (`GET /v1/log`) is on the owner-only app socket and reads fixed files only.
 
 ## Known gaps
+- The browser's logins are usable by the assistant (see "Browser" above); the Neko images and `@playwright/mcp` are third-party code pinned by version, not by digest.
 - SSH password grants hand the password to the VM and have no host key binding (see "SSH password grants" above).
 - The decrypted passphrase key is held in Go memory for the duration of a grant (see above); Go gives no guarantee that every copy is wiped.
 - A host key shown for an unknown SSH host must be verified by you; an approved grant could be used by the assistant to add its own key to `authorized_keys` on the target. Use a restricted user whose `authorized_keys` is root-owned for important servers.

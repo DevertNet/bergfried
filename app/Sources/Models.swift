@@ -61,6 +61,8 @@ struct SandboxInfo: Codable, Identifiable, Hashable {
     var opencodeRunning: Bool?
     var opencodeRestartReasons: [String]?   // "unknown", "guidance", "mcp"; empty when nothing to do
     var opencodePort: Int?
+    var browserEnabled: Bool?
+    var browserUrl: String?   // loopback login URL while the browser runs
     var hostDiskUsed: Int64
     var guestDiskUsed: Int64
     var guestDiskSize: Int64

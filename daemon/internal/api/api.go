@@ -170,6 +170,8 @@ type sandboxJ struct {
 	OpenCodeRunning        *bool     `json:"opencode_running"`
 	OpenCodeRestartReasons []string  `json:"opencode_restart_reasons"`
 	OpenCodePort           int       `json:"opencode_port"`
+	BrowserEnabled         bool      `json:"browser_enabled"`
+	BrowserURL             string    `json:"browser_url,omitempty"`
 	HostDiskUsed           int64     `json:"host_disk_used"`
 	GuestDiskUsed          int64     `json:"guest_disk_used"`
 	GuestDiskSize          int64     `json:"guest_disk_size"`
@@ -253,6 +255,9 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /v1/claude/remove", s.claudeRemove)
 	mux.HandleFunc("POST /v1/claude/rc-ok", s.claudeRCOK)
 	mux.HandleFunc("POST /v1/opencode/start", s.simple("opencode.start", func(ctx context.Context, n string, _ bool) error { return s.M.OpenCodeStart(ctx, n) }))
+	mux.HandleFunc("POST /v1/browser/start", s.simple("browser.start", func(ctx context.Context, n string, _ bool) error { return s.M.BrowserStart(ctx, n) }))
+	mux.HandleFunc("POST /v1/browser/stop", s.simple("browser.stop", func(ctx context.Context, n string, _ bool) error { return s.M.BrowserStop(ctx, n) }))
+	mux.HandleFunc("POST /v1/browser/reset", s.simple("browser.reset", func(ctx context.Context, n string, _ bool) error { return s.M.BrowserReset(ctx, n) }))
 	mux.HandleFunc("POST /v1/opencode/stop", s.simple("opencode.stop", func(ctx context.Context, n string, _ bool) error { return s.M.OpenCodeStop(ctx, n) }))
 	mux.HandleFunc("POST /v1/github/decide", s.githubDecide)
 	mux.HandleFunc("GET /v1/githubapp", s.githubAppStatus)
@@ -418,6 +423,9 @@ func (s *Server) sandboxes(w http.ResponseWriter, r *http.Request) {
 		}
 		j.HostDiskUsed = hostDiskUsed(x.VM)
 		j.OpenCodePort = x.OpenCodePort
+		if bi, err := s.M.BrowserURL(x.Name); err == nil {
+			j.BrowserEnabled, j.BrowserURL = bi.Enabled, bi.URL
+		}
 		if s.GH != nil {
 			j.HasToken = s.GH.Tokens.Has(x.Name)
 		}

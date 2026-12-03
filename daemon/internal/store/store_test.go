@@ -350,3 +350,30 @@ func TestSSHGrantKeepsTheReasonAndOldDatabasesAreMigrated(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestBrowserRows(t *testing.T) {
+	s, err := Open(filepath.Join(t.TempDir(), "bf"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := s.GetBrowser("x")
+	if err != nil || b.Enabled || b.WebPort != 0 {
+		t.Fatalf("missing row must be a zero value: %+v %v", b, err)
+	}
+	if err := s.SaveBrowser(Browser{Sandbox: "x", Enabled: true, WebPort: 43001, RTCPort: 43501, Password: "p"}); err != nil {
+		t.Fatal(err)
+	}
+	b, _ = s.GetBrowser("x")
+	if !b.Enabled || b.WebPort != 43001 || b.RTCPort != 43501 || b.Password != "p" {
+		t.Errorf("round trip: %+v", b)
+	}
+	if all, _ := s.ListBrowsers(); len(all) != 1 {
+		t.Errorf("list: %+v", all)
+	}
+	if err := s.DeleteSandbox("x"); err != nil {
+		t.Fatal(err)
+	}
+	if all, _ := s.ListBrowsers(); len(all) != 0 {
+		t.Errorf("deleting a sandbox must delete its browser row: %+v", all)
+	}
+}

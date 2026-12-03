@@ -723,6 +723,10 @@ func (m *Manager) Start(ctx context.Context, name string) error {
 	if err := m.resumeOpenCode(ctx, s.VM, name); err != nil {
 		return fmt.Errorf("OpenCode-Dienst: %w", err)
 	}
+	// So does the browser service (containers are stopped with the VM).
+	if err := m.resumeBrowser(ctx, s.VM, name); err != nil {
+		return fmt.Errorf("browser service: %w", err)
+	}
 	// tmux does not survive a VM stop. Claude runs only in worktrees that asked for it; a
 	// window left over in the other worktrees (an old OpenCode TUI or a manual start) is stopped.
 	for _, w := range worktrees {
