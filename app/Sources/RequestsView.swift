@@ -817,7 +817,7 @@ struct GitGrantSheet: View {
                     ForEach(others, id: \.self) { Text($0).font(.caption) }
                 }
             }
-            Text("The token lives only for this grant, covers only this repository (and the other granted ones of the same owner) and is revoked on GitHub when the grant ends. Within the time the assistant can push to any branch of the repository, including main, unless GitHub protects it.")
+            Text("The token lives only for this grant, covers only this repository (and the other granted ones of the same owner) and is revoked on GitHub when the grant ends. Within the time the assistant can push to any branch of the repository, including main, unless GitHub protects it. With every grant, also a read-only one, it can read the repository's GitHub Actions: runs, logs and artifacts.")
                 .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             if let error { Text(error).foregroundStyle(.red).font(.callout) }
             HStack {
@@ -907,7 +907,7 @@ struct GitWindowSheet: View {
                 Text("Workflow files run code on GitHub with the repository's secrets. The assistant could add a step that sends secrets away or deploys. Tick this only if it really has to change workflows, keep the time short and check the result on GitHub.")
                     .font(.caption).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
             }
-            Text("For this time the sandbox can push to any branch of the repository (including main, unless GitHub protects it), open pull requests and re-run CI without asking. Merging only with the box ticked. Workflow files only with the box below ticked; repository settings never. The assistant cannot end it; you can revoke it at any time. New full access for the same repository replaces the old one.")
+            Text("For this time the sandbox can push to any branch of the repository (including main, unless GitHub protects it), open pull requests and re-run CI without asking. Merging only with the box ticked. Workflow files only with the box below ticked; repository settings never. The assistant cannot end it; you can revoke it at any time. New full access for the same repository replaces the old one. It can also read GitHub Actions: runs, logs and artifacts.")
                 .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             if let error { Text(error).foregroundStyle(.red).font(.callout) }
             HStack {

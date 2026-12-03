@@ -32,6 +32,7 @@ type fakeGH struct {
 	prOpen  bool
 	missing map[string]bool // repos without installation
 	noWF    bool            // the app does not have the workflows permission: minting it is refused
+	noAct   bool            // the app does not have the actions permission: minting it is refused
 	srv     *httptest.Server
 }
 
@@ -72,6 +73,10 @@ func (f *fakeGH) handle(w http.ResponseWriter, r *http.Request) {
 		}
 		_ = json.NewDecoder(r.Body).Decode(&b)
 		if _, wf := b.Permissions["workflows"]; wf && f.noWF {
+			js(422, map[string]string{"message": "The permissions requested are not granted to this installation."})
+			return
+		}
+		if _, act := b.Permissions["actions"]; act && f.noAct {
 			js(422, map[string]string{"message": "The permissions requested are not granted to this installation."})
 			return
 		}
@@ -240,8 +245,8 @@ func TestGrantCredentialAndRelease(t *testing.T) {
 		t.Fatal(u, tok, err)
 	}
 	m, _, _ := e.f.snapshot()
-	if len(m) != 1 || len(m[0].Repos) != 1 || m[0].Repos[0] != "r" || m[0].Perms["contents"] != "write" || len(m[0].Perms) != 1 {
-		t.Fatalf("token must be narrowed to the repo and contents: %+v", m)
+	if len(m) != 1 || len(m[0].Repos) != 1 || m[0].Repos[0] != "r" || m[0].Perms["contents"] != "write" || m[0].Perms["actions"] != "read" || len(m[0].Perms) != 2 {
+		t.Fatalf("token must be narrowed to the repo, contents and actions:read: %+v", m)
 	}
 	// the same token is handed out again, nothing new is minted
 	if _, tok2, _ := e.s.Credential(ctx, "shop", "github.com", "o/r"); tok2 != tok {
@@ -270,6 +275,44 @@ func TestGrantCredentialAndRelease(t *testing.T) {
 	}
 	if rel, _ = e.s.Release(ctx, "shop", g.TaskID); rel.Released {
 		t.Fatal("second release must be a no-op")
+	}
+}
+
+// An app or installation without the Actions permission must not break git: the token is minted without it.
+func TestGitTokenWithoutTheActionsPermission(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	e.f.noAct = true
+	e.grant("shop", "o/r", true, true, 10, true)
+	_, tok, err := e.s.Credential(ctx, "shop", "github.com", "o/r")
+	if err != nil || tok == "" {
+		t.Fatal(tok, err)
+	}
+	m, _, _ := e.f.snapshot()
+	if len(m) != 1 || len(m[0].Perms) != 1 || m[0].Perms["contents"] != "write" {
+		t.Fatalf("%+v", m)
+	}
+	evs, _ := e.st.AuditList(100)
+	for _, a := range evs {
+		if a.Event == "git.token" && strings.Contains(a.Detail, "actions=") {
+			t.Fatalf("the audit log must not claim a permission the token lacks: %s", a.Detail)
+		}
+	}
+}
+
+// A full repo access with merging may re-run CI through the daemon, but the token in the VM still only reads Actions.
+func TestWindowTokenOnlyReadsActions(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	if _, err := e.s.OpenWindow(ctx, "shop", "o/r", 60, Opts{Merge: true, Workflows: true}); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := e.s.Credential(ctx, "shop", "github.com", "o/r"); err != nil {
+		t.Fatal(err)
+	}
+	m, _, _ := e.f.snapshot()
+	if len(m) != 1 || len(m[0].Perms) != 3 || m[0].Perms["actions"] != "read" || m[0].Perms["contents"] != "write" || m[0].Perms["workflows"] != "write" {
+		t.Fatalf("%+v", m)
 	}
 }
 
@@ -919,7 +962,7 @@ func TestWorkflowsOnlyForTheTickedRepoAndWithItsOwnToken(t *testing.T) {
 		if strings.Contains(a.Detail, "ghs_") {
 			t.Fatal("token in audit log")
 		}
-		if a.Event == "git.token" && strings.Contains(a.Detail, "workflows=write") {
+		if a.Event == "git.token" && strings.Contains(a.Detail, "workflows=write actions=read") {
 			seen = true
 		}
 	}
@@ -946,8 +989,8 @@ func TestWorkflowsNeedWriteAndTheUsersTick(t *testing.T) {
 	if _, _, err := e.s.Credential(ctx, "shop", "github.com", "o/r"); err != nil {
 		t.Fatal(err)
 	}
-	if m, _, _ := e.f.snapshot(); len(m[0].Perms) != 1 {
-		t.Fatalf("contents only: %+v", m[0].Perms)
+	if m, _, _ := e.f.snapshot(); len(m[0].Perms) != 2 || m[0].Perms["actions"] != "read" || m[0].Perms["workflows"] != "" {
+		t.Fatalf("contents and actions:read only: %+v", m[0].Perms)
 	}
 	// without the tick a write grant has no workflows
 	e.grant("shop", "o/w", true, true, 10, true)

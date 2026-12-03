@@ -66,16 +66,31 @@ func gitCredentialCmd(args []string) {
 	if len(args) > 0 {
 		op = args[0]
 	}
-	sock := os.Getenv("BERGFRIED_SOCKET")
-	if sock == "" {
-		sock = fmt.Sprintf("/run/user/%d/bergfried.sock", os.Getuid())
-	}
-	conn, err := grpc.NewClient("unix://"+sock, grpc.WithTransportCredentials(insecure.NewCredentials()))
+	conn, err := dialDaemon()
 	if err != nil {
 		return
 	}
 	defer conn.Close()
 	gitCredentialHelper(op, os.Stdin, os.Stdout, os.Stderr, pb.NewSandboxAPIClient(conn))
+}
+
+// dialDaemon connects to the sandbox's socket of the daemon.
+func dialDaemon() (*grpc.ClientConn, error) {
+	sock := os.Getenv("BERGFRIED_SOCKET")
+	if sock == "" {
+		sock = fmt.Sprintf("/run/user/%d/bergfried.sock", os.Getuid())
+	}
+	return grpc.NewClient("unix://"+sock, grpc.WithTransportCredentials(insecure.NewCredentials()))
+}
+
+func ghCmd(args []string) int {
+	conn, err := dialDaemon()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "Bergfried: git credentials are not available:", err)
+		return 1
+	}
+	defer conn.Close()
+	return ghWrapper(args, os.Stderr, pb.NewSandboxAPIClient(conn), realGhSystem())
 }
 
 // ---- tools ----
