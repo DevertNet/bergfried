@@ -291,6 +291,8 @@ docker compose up -d --remove-orphans
 docker compose stop neko >/dev/null
 docker run --rm -u 0 -v bergfried-browser_chromium-profile:/p --entrypoint sh "$IMG" -c 'f=/p/Default/Preferences; [ -f "$f" ] && sed -i "s/\"cookies\":4/\"cookies\":1/" "$f"; true'
 docker compose start neko >/dev/null
+# The proxy shares neko's network namespace, which is recreated when neko restarts: restart the proxy too, or it keeps listening in the old one.
+docker compose restart cdp-proxy >/dev/null
 for i in $(seq 1 90); do
   curl -fsS -o /dev/null "http://127.0.0.1:%[7]d/" && curl -fsS -o /dev/null "http://%[8]s:%[9]d/json/version" && break
   sleep 1

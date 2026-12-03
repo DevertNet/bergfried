@@ -47,7 +47,8 @@ func TestBrowserSetupScript(t *testing.T) {
 		"@playwright/mcp@" + PlaywrightMCPVersion,
 		`--cdp-endpoint "http://172.29.200.1:9222"`,
 		"docker compose up -d",
-		"umask 077", // .env with the passwords is private
+		"docker compose restart cdp-proxy", // new network namespace after neko restarts
+		"umask 077",                        // .env with the passwords is private
 	} {
 		if !strings.Contains(s, want) {
 			t.Errorf("setup script lacks %q", want)
