@@ -18,6 +18,8 @@ service SandboxAPI {
   rpc ReleaseSSH(SSHReleaseRequest) returns (SSHReleaseResult);
   // Report of an SSH attempt from the VM (ssh hook): creates – without blocking – a request in the app.
   rpc SSHAttempt(SSHAttemptRequest) returns (SSHAttemptResult);
+  // Askpass of the VM's ssh: the password of an active password grant of the calling sandbox for user@host (found=false in every other case).
+  rpc SSHPassword(SSHPasswordRequest) returns (SSHPasswordResult);
 
   // GitHub access (token per sandbox, lives in the VM): if the token or access to a repo is missing this starts the token flow
   // in the app; blocks until the user has decided.
@@ -131,6 +133,14 @@ message SSHAttemptRequest {
   string user = 3;
   bool wait = 4;         // true: blocks until the request is decided (interactive ssh)
 }
+message SSHPasswordRequest {
+  string host = 1;
+  string user = 2;
+}
+message SSHPasswordResult {
+  bool found = 1;
+  bytes password = 2;    // only when found; never logged
+}
 message SSHAttemptResult {
   string message = 1;
   // ignored | granted (active grant) | pending | cooldown | allowed | denied | aborted
@@ -175,6 +185,8 @@ message DecideSSHRequest {
   bool all_folders = 6;
   bool per_connection = 7;
   bool trust_unknown_host = 8;  // host key was not in known_hosts
+  string auth = 9;              // "password": password grant (no key); empty: key
+  bytes password = 10;          // for auth=password; kept in daemon memory only, never logged
 }
 message Grant {
   int64 id = 1;
@@ -187,6 +199,7 @@ message Grant {
   bool per_connection = 8;
   bool revoked = 9;
   repeated string host_key_fingerprints = 10;
+  string auth = 11;      // "password" for a password grant; empty: key
 }
 message ListGrantsRequest { bool only_active = 1; }
 message ListGrantsResponse { repeated Grant grants = 1; }

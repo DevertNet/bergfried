@@ -700,3 +700,9 @@
 "The VM is stopped. The new value applies at the next start." = "Die VM ist gestoppt. Der neue Wert gilt ab dem nächsten Start.";
 "The VM will be restarted. Everything running in it is stopped: Claude sessions in the middle of a task, commands, servers and containers. Save your work first. Claude entries that were on and the OpenCode service are started again." = "Die VM wird neu gestartet. Alles, was darin läuft, wird beendet: Claude-Sessions mitten in einer Aufgabe, Befehle, Server und Container. Sichere vorher deine Arbeit. Eingeschaltete Claude-Einträge und der OpenCode-Dienst werden wieder gestartet.";
 "This Mac has %lld GiB. All running VMs share it with macOS." = "Dieser Mac hat %lld GiB. Alle laufenden VMs teilen sie sich mit macOS.";
+"Login with" = "Anmelden mit";
+"Password" = "Passwort";
+"Password of %@ on %@" = "Passwort von %@ auf %@";
+"password login" = "Passwort-Login";
+"The password goes into the VM" = "Das Passwort gelangt in die VM";
+"While this grant lasts, the ssh command in the VM gets this password from Bergfried. The assistant can read it there and could try it on other servers. Bergfried keeps it in memory only: it is not stored and not logged, it is removed when the grant ends, and a new grant needs it again. A key stays on your Mac and is the safer choice where it is possible." = "Solange diese Freigabe läuft, bekommt der ssh-Befehl in der VM dieses Passwort von Bergfried. Der Assistent kann es dort lesen und auf anderen Servern ausprobieren. Bergfried hält es nur im Speicher: Es wird nicht gespeichert und nicht protokolliert, nach Ende der Freigabe ist es weg, und eine neue Freigabe braucht es erneut. Ein Schlüssel bleibt auf dem Mac und ist, wo möglich, die sicherere Wahl.";

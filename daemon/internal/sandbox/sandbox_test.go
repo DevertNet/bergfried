@@ -233,6 +233,23 @@ func TestHelperScriptConfiguresTheCredentialHelper(t *testing.T) {
 	}
 }
 
+// The ssh wrapper must use SSH_ASKPASS_REQUIRE=force ("prefer" needs DISPLAY, checked with OpenSSH 10.0), and scp/sftp must be pointed at it
+// with -S because they start /usr/bin/ssh by absolute path.
+func TestHelperScriptInstallsTheSSHPasswordWrappers(t *testing.T) {
+	sc := helperScript("x", "Claude", "shop")
+	for _, want := range []string{
+		"/usr/local/bin/bergfried-ssh-askpass", "bergfried-mcp ssh-askpass", "SSH_ASKPASS_REQUIRE=force", "exec /usr/bin/ssh",
+		"/usr/local/bin/scp", "exec /usr/bin/scp -S /usr/local/bin/ssh", "/usr/local/bin/sftp", "exec /usr/bin/sftp -S /usr/local/bin/ssh",
+	} {
+		if !strings.Contains(sc, want) {
+			t.Errorf("setup script misses %q", want)
+		}
+	}
+	if strings.Contains(sc, "SSH_ASKPASS_REQUIRE=prefer") {
+		t.Error("prefer does not work without DISPLAY")
+	}
+}
+
 func TestMigrateHomeRenamesAndLeavesSymlink(t *testing.T) {
 	home := t.TempDir()
 	if err := MigrateHome(home); err != nil { // nothing there: no error, nothing created

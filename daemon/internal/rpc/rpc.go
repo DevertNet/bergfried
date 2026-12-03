@@ -155,6 +155,16 @@ func (s *sandboxServer) SSHAttempt(ctx context.Context, r *pb.SSHAttemptRequest)
 	return &pb.SSHAttemptResult{Message: msg, State: state}, nil
 }
 
+// SSHPassword serves the askpass helper of the VM's ssh. The identity is the socket (sandbox); only the password of an active password
+// grant for exactly this user@host is returned.
+func (s *sandboxServer) SSHPassword(_ context.Context, r *pb.SSHPasswordRequest) (*pb.SSHPasswordResult, error) {
+	pw, ok := s.ssh.PasswordFor(s.sandbox, r.Host, r.User)
+	if !ok {
+		return &pb.SSHPasswordResult{}, nil
+	}
+	return &pb.SSHPasswordResult{Found: true, Password: pw}, nil
+}
+
 func (s *sandboxServer) RequestGitHubToken(ctx context.Context, r *pb.GitHubTokenRequest) (*pb.GitHubTokenResult, error) {
 	ok, msg, err := s.gh.Request(ctx, s.sandbox, s.folder(ctx), r.Repo, r.Reason)
 	if err != nil {
@@ -278,7 +288,7 @@ func fail(err error) error { return status.Error(codes.FailedPrecondition, err.E
 
 func (a *adminServer) DecideSSH(_ context.Context, r *pb.DecideSSHRequest) (*pb.DecideResponse, error) {
 	msg, err := a.ssh.DecideSSH(broker.Decision{ID: r.Id, Allow: r.Allow, Minutes: int(r.Minutes), KeyFP: r.KeyFingerprint,
-		User: r.User, TrustUnknownHost: r.TrustUnknownHost})
+		User: r.User, TrustUnknownHost: r.TrustUnknownHost, Auth: r.Auth, Password: r.Password})
 	if err != nil {
 		return nil, fail(err)
 	}
@@ -293,7 +303,7 @@ func (a *adminServer) ListGrants(_ context.Context, r *pb.ListGrantsRequest) (*p
 	out := &pb.ListGrantsResponse{}
 	for _, g := range gs {
 		out.Grants = append(out.Grants, &pb.Grant{Id: g.ID, Sandbox: g.Sandbox, Folder: g.Worktree, Host: g.Host, KeyFingerprint: g.KeyFP,
-			User: g.User, ExpiresUnix: g.Expires.Unix(), PerConnection: g.PerConn, Revoked: g.Revoked, HostKeyFingerprints: g.HostKeys})
+			User: g.User, ExpiresUnix: g.Expires.Unix(), PerConnection: g.PerConn, Revoked: g.Revoked, HostKeyFingerprints: g.HostKeys, Auth: g.Auth})
 	}
 	return out, nil
 }

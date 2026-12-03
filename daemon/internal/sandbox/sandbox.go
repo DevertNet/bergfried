@@ -362,7 +362,7 @@ func guidance(outDir string) string {
 		"Plan which hosts the whole task needs and request each once; every new task gets its own request. Keep the returned `task_id`. Then use plain `ssh user@host`. " +
 		"As soon as the task is finished (you reported the result or the user changed the topic) call `release_ssh` with the `task_id` of each host of that task; " +
 		"it ends the grant and terminates running ssh connections. If you lost a `task_id`, call `release_ssh` with any number: the answer lists your active tasks. " +
-		"There is no access to private keys and no agent forwarding.\n" +
+		"There is no access to private keys and no agent forwarding. If the user approves with a password instead of a key, `ssh`, `scp`, `sftp`, `rsync` and git over ssh get it from Bergfried by themselves: never ask the user for it, never look for it and never type it; use plain commands from PATH (not `/usr/bin/ssh` directly, and not `sftp -b`, which disables passwords).\n" +
 		"- **Results for the user:** put them in `" + outDir + "` (they appear on the Mac).\n" +
 		"- **Git/GitHub:** use plain `git` over HTTPS (`git clone https://github.com/owner/repo`, `push`, `pull` …). There is **no standing token** in the VM and no SSH key for GitHub: " +
 		"git gets a short-lived token from Bergfried only while the user allowed it. Call `request_git_access` once per task (`repo=owner/name`, `write=true` only if you must push, reason = one sentence, minutes = estimate). If the task touches several repos (for example cloning or pushing four of them), list them all in that one call (`repo` plus `repos=[…]`, max 10): the user decides once instead of once per repo. " +
@@ -403,6 +403,12 @@ grep -qs '^@~/.claude/bergfried.md' ~/.claude/CLAUDE.md || printf '@~/.claude/be
 sudo install -m755 -o root -g root ~/.local/bin/bergfried-mcp /usr/local/bin/bergfried-mcp.new && sudo mv -f /usr/local/bin/bergfried-mcp.new /usr/local/bin/bergfried-mcp
 sudo mkdir -p /etc/ssh/ssh_config.d
 printf '%%s\n' '# Managed by Bergfried: reports SSH attempts (request in the app), does not change the ssh call.' 'Match exec "/usr/local/bin/bergfried-mcp ssh-hook %%h %%p %%r"' 'Match all' | sudo tee /etc/ssh/ssh_config.d/51-bergfried-hook.conf >/dev/null
+# ssh password grants: ssh gets the password of an approved grant through askpass (the daemon answers only during a password grant for exactly that user@host).
+# SSH_ASKPASS_REQUIRE=force is needed: "prefer" only works when DISPLAY is set (checked with OpenSSH 10.0 in Docker). The wrapper comes first in PATH, so ssh, scp, sftp, rsync and git over ssh all use it. Without a password grant the askpass helper changes nothing (terminal fallback).
+printf '%%s\n' '#!/bin/sh' 'exec /usr/local/bin/bergfried-mcp ssh-askpass "$@"' | sudo tee /usr/local/bin/bergfried-ssh-askpass >/dev/null && sudo chmod 755 /usr/local/bin/bergfried-ssh-askpass
+printf '%%s\n' '#!/bin/sh' '# Managed by Bergfried: password grants reach ssh through askpass (docs/SECURITY.md).' 'SSH_ASKPASS=/usr/local/bin/bergfried-ssh-askpass' 'SSH_ASKPASS_REQUIRE=force' 'export SSH_ASKPASS SSH_ASKPASS_REQUIRE' 'exec /usr/bin/ssh "$@"' | sudo tee /usr/local/bin/ssh >/dev/null && sudo chmod 755 /usr/local/bin/ssh
+printf '%%s\n' '#!/bin/sh' '# Managed by Bergfried: scp and sftp start /usr/bin/ssh by absolute path; -S makes them use the ssh wrapper (password grants).' 'exec /usr/bin/scp -S /usr/local/bin/ssh "$@"' | sudo tee /usr/local/bin/scp >/dev/null && sudo chmod 755 /usr/local/bin/scp
+printf '%%s\n' '#!/bin/sh' '# Managed by Bergfried: scp and sftp start /usr/bin/ssh by absolute path; -S makes them use the ssh wrapper (password grants).' 'exec /usr/bin/sftp -S /usr/local/bin/ssh "$@"' | sudo tee /usr/local/bin/sftp >/dev/null && sudo chmod 755 /usr/local/bin/sftp
 # Git identity of the VM (only set if none exists yet): makes it visible that commits come from an assistant
 git config --global --get user.name >/dev/null 2>&1 || git config --global user.name '%s (Bergfried: %s)'
 git config --global --get user.email >/dev/null 2>&1 || git config --global user.email 'bergfried-%s@users.noreply.invalid'

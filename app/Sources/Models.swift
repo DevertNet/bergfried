@@ -181,6 +181,8 @@ struct GrantInfo: Codable, Identifiable, Hashable {
     var hostKeyFingerprints: [String]
     var reason: String?
     var createdUnix: Int64?
+    var auth: String?   // "password" for a password grant, empty for a key
+    var isPassword: Bool { auth == "password" }
     var listID: String { "grant-\(id)" }
 }
 
@@ -218,6 +220,8 @@ struct SSHDecideBody: Encodable {
     var user: String
     var trustUnknownHost: Bool
     var passphrase: String = ""   // only for a key that is not loaded in the agent; never stored
+    var auth: String = ""         // "password": password grant (no key)
+    var password: String = ""     // for auth = password; daemon memory only, never stored
     var note: String = ""         // optional message shown to the agent with the decision
 }
 struct IDBody: Encodable { var id: Int64 }
