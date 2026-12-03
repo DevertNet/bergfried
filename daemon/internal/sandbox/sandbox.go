@@ -554,7 +554,7 @@ func (m *Manager) importFolder(ctx context.Context, vm, path string) (files, byt
 }
 
 // Create creates the sandbox and its VM. token (optional, fine-grained PAT) is verified first, stored in the VM and
-// used for git clone. The first folder "main" is created right away; Claude is not started automatically.
+// used for git clone. With a repo or an import the folder "main" is created (Claude is not started automatically); an empty sandbox has no folders.
 func (m *Manager) Create(ctx context.Context, name, repo, importPath, token string) error {
 	if err := ValidSandboxName(name); err != nil {
 		return err
@@ -664,11 +664,20 @@ func (m *Manager) Create(ctx context.Context, name, repo, importPath, token stri
 		return err
 	}
 	m.audit("sandbox.create", name, "", repo)
-	// The first folder exists right away. Claude is started on demand, not automatically.
-	_ = m.S.AddWorktree(store.Worktree{Sandbox: name, Name: "main", Path: "work/main", ComposeProject: name + "-main", Claude: false, Created: time.Now()})
+	progress(ctx, m.seedFirstFolder(name, repo != "" || importPath != ""))
 	_ = m.S.SetSeeded(name)
-	progress(ctx, "Ordner „main“ ist bereit – Claude bei Bedarf starten")
 	return nil
+}
+
+// seedFirstFolder registers the Claude entry "main" only when the folder ~/work/main exists, that is after a git
+// clone or an import. An empty sandbox starts without folders and without entries (an entry for a missing folder
+// cannot be started). It returns the progress message.
+func (m *Manager) seedFirstFolder(name string, hasMain bool) string {
+	if !hasMain {
+		return "Sandbox ist bereit – Ordner anlegen und Claude bei Bedarf starten"
+	}
+	_ = m.S.AddWorktree(store.Worktree{Sandbox: name, Name: "main", Path: "work/main", ComposeProject: name + "-main", Claude: false, Created: time.Now()})
+	return "Ordner „main“ ist bereit – Claude bei Bedarf starten"
 }
 
 func (m *Manager) Start(ctx context.Context, name string) error {

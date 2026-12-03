@@ -854,7 +854,7 @@ struct CreateSandboxSheet: View {
                 TextField("e.g. shop", text: $name).textFieldStyle(.roundedBorder)
                 Text("a–z, 0–9 and -, at most 24 characters").font(.caption).foregroundStyle(.secondary)
             }
-            Text("The sandbox starts with the folder \"main\". Claude is not started automatically; OpenCode runs as a service for the whole sandbox.")
+            Text("With a Git repo or a folder as code source the sandbox starts with the folder \"main\"; an empty sandbox has no folders yet (create one on the Folders card). Claude is not started automatically; OpenCode runs as a service for the whole sandbox.")
                 .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             VStack(alignment: .leading, spacing: 6) {
                 Text("Code source").font(.callout.bold())

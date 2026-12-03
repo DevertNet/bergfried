@@ -508,7 +508,7 @@
 "not installed – Start service installs it" = "nicht installiert – „Dienst starten“ installiert es";
 
 "Then click \"Check access\". No new token is needed – the existing token only needs the additional repository." = "Dann „Zugriff prüfen“ klicken. Es wird kein neuer Token benötigt – dem bestehenden Token muss nur das zusätzliche Repository hinzugefügt werden.";
-"The sandbox starts with the folder \"main\". Claude is not started automatically; OpenCode runs as a service for the whole sandbox." = "Die Sandbox startet mit dem Ordner „main“. Claude startet nicht automatisch; OpenCode läuft als Dienst für die ganze Sandbox.";
+"With a Git repo or a folder as code source the sandbox starts with the folder \"main\"; an empty sandbox has no folders yet (create one on the Folders card). Claude is not started automatically; OpenCode runs as a service for the whole sandbox." = "Mit einem Git-Repo oder einem Ordner als Code-Quelle startet die Sandbox mit dem Ordner „main“; eine leere Sandbox hat noch keine Ordner (auf der Karte „Ordner“ anlegen). Claude startet nicht automatisch; OpenCode läuft als Dienst für die ganze Sandbox.";
 "VM disk (code, Docker data): ~/.lima/bergfried-<name>\nExchange folders: ~/.bergfried/sandboxes/<name>/shared/in (read-only in the VM) and shared/out\nCode in the VM: ~/work/main (git repo or imported folder), further folders ~/work/<folder>\nDaemon data (DB, blocklist, template): ~/.bergfried" = "VM-Platte (Code, Docker-Daten): ~/.lima/bergfried-<name>\nAustausch-Ordner: ~/.bergfried/sandboxes/<name>/shared/in (read-only in der VM) und shared/out\nCode in der VM: ~/work/main (Git-Repo oder importierter Ordner), weitere Ordner ~/work/<folder>\nDaten des Daemons (DB, Sperrliste, Vorlage): ~/.bergfried";
 
 "Back" = "Zurück";

@@ -6,7 +6,7 @@ Everything below is manual (real Lima VM, macOS app); CI only runs the Go tests 
 ## New sandbox
 
 1. Install the [OpenCode desktop app](https://opencode.ai/download) on the Mac (once).
-2. Create a sandbox with **New sandbox** (no runtime choice; the folder `main` is created without starting Claude).
+2. Create a sandbox with **New sandbox** (no runtime choice; with a repo or folder source `main` exists without starting Claude, an empty sandbox has no folder).
 3. Optionally start Claude in a folder of the **Folders** card (e.g. `main` or `shopware-plugins`) or create a folder there with **+ Folder**. No git worktree is used.
 4. Sign in:
    - **Sign in to OpenCode …** → terminal with `opencode auth login` (choose a provider).

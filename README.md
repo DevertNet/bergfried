@@ -71,7 +71,7 @@ make build            # bin/bergfriedd, bin/bergfried-mcp
 app/build.sh          # app/build/Bergfried.app
 open app/build/Bergfried.app
 ```
-In the app: **Settings → General → Install and start daemon**, **Settings → Base VM → Build now** (once, a few minutes), then **New sandbox**. The sandbox starts with the folder `main`; the **Folders** card of the sandbox lists everything in `~/work` – create a folder (empty or cloned from a Git URL), start Claude in any folder, copy or move a folder to another sandbox, or delete it – and OpenCode is a sandbox-wide service. Sign in once per runtime in the VM, then open Claude from your phone or OpenCode in the desktop app.
+In the app: **Settings → General → Install and start daemon**, **Settings → Base VM → Build now** (once, a few minutes), then **New sandbox**. With a Git repo or a folder as code source the sandbox starts with the folder `main`, an empty sandbox has no folders (and no Claude entries) yet; the **Folders** card of the sandbox lists everything in `~/work` – create a folder (empty or cloned from a Git URL), start Claude in any folder, copy or move a folder to another sandbox, or delete it – and OpenCode is a sandbox-wide service. Sign in once per runtime in the VM, then open Claude from your phone or OpenCode in the desktop app.
 If something fails, the **Diagnostics** menu item shows the daemon log, the updater log and Lima's log per VM. Prefer the terminal? See [docs/testing/setup.md](docs/testing/setup.md). Released builds can update themselves from within the app ([docs/UPDATES.md](docs/UPDATES.md)).
 
 ### OpenCode desktop app
