@@ -41,7 +41,7 @@ struct BrowserServiceCard: View {
                         Text(b).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                     } else if enabled {
                         Button(L("Show browser")) {
-                            if let u = s.browserUrl, let url = URL(string: u) { NSWorkspace.shared.open(url) }
+                            if let u = s.browserUrl, let url = URL(string: u) { Self.open(url) }
                         }.controlSize(.small)
                         Menu {
                             Button(L("Stop browser")) { run("browser-stop", L("Stopping the browser …"), "/v1/browser/stop") }
@@ -66,5 +66,18 @@ struct BrowserServiceCard: View {
         } message: {
             Text("Cookies and logins in the sandbox's browser are deleted and the browser is stopped.")
         }
+    }
+
+    /// Firefox does not use loopback ICE candidates by default, so the WebRTC view stays on its loading screen there
+    /// (media.peerconnection.ice.loopback). Prefer a Chromium-based browser when one is installed, else the default one.
+    static func open(_ url: URL) {
+        let ids = ["com.google.Chrome", "com.microsoft.edgemac", "com.brave.Browser", "company.thebrowser.Browser", "org.chromium.Chromium", "com.vivaldi.Vivaldi"]
+        for id in ids {
+            if let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id) {
+                NSWorkspace.shared.open([url], withApplicationAt: app, configuration: NSWorkspace.OpenConfiguration())
+                return
+            }
+        }
+        NSWorkspace.shared.open(url)
     }
 }
