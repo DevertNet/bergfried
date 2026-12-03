@@ -55,6 +55,10 @@ type Decision struct {
 	// Passphrase of a key that is not loaded in the upstream agent. Used once to decrypt the key file for this grant; the caller's
 	// slice is zeroed by DecideSSH. Never stored, logged or audited.
 	Passphrase []byte
+	// Auth "password" makes a password grant: no key, the VM's ssh gets Password through askpass during the grant. Password is zeroed by
+	// DecideSSH and kept in daemon memory only (never stored, logged or audited).
+	Auth     string
+	Password []byte
 	// Note is an optional message from the user that is returned to the agent with the decision.
 	Note string
 }
@@ -169,6 +173,9 @@ func (s *Service) RequestSSH(ctx context.Context, sandbox, worktree, host, user 
 		s.mu.Unlock()
 		s.apply(ctx, g.Sandbox)
 		msg := fmt.Sprintf("Approved until %s. Connect with: ssh %s@%s", g.Expires.Format("15:04"), g.User, host)
+		if g.Auth == store.AuthPassword {
+			msg += " (password login: the ssh command in this VM gets the password from Bergfried by itself; do not ask for, look for or type a password, and use plain ssh/scp/sftp from PATH)"
+		}
 		if r.note != "" {
 			msg += " Note from the user: " + r.note
 		}
@@ -255,6 +262,7 @@ func (s *Service) localKeyPath(fp string) string {
 // DecideSSH decides an open SSH request and creates the grant on approval.
 func (s *Service) DecideSSH(d Decision) (string, error) {
 	defer clear(d.Passphrase)
+	defer clear(d.Password)
 	r, err := s.B.St.GetRequest(d.ID)
 	if err != nil {
 		return "", err
@@ -293,33 +301,41 @@ func (s *Service) DecideSSH(d Decision) (string, error) {
 	if !userRe.MatchString(user) {
 		return "", errors.New("invalid user name")
 	}
+	password := d.Auth == store.AuthPassword
+	if password && (len(d.Password) == 0 || len(d.Password) > MaxPasswordLen) {
+		return "", fmt.Errorf("a password grant needs a password (1..%d bytes)", MaxPasswordLen)
+	}
 	keyFP := d.KeyFP
-	if keyFP == "" {
-		keyFP = p.info.DefaultKey
-	}
-	ks, upErr := s.B.Up.List()
-	found := false
-	for _, k := range ks {
-		if ssh.FingerprintSHA256(k) == keyFP {
-			found = true
-		}
-	}
-	// A key that is not loaded in the agent can still be granted if its key file is in ~/.ssh: the daemon decrypts it with the passphrase
-	// given now and holds it in memory until the grant ends. A wrong passphrase leaves the request open.
 	var local *localSigner
-	if !found {
-		path := s.localKeyPath(keyFP)
-		switch {
-		case path != "":
-			ls, err := loadLocalSigner(path, keyFP, d.Passphrase)
-			if err != nil {
-				return "", err
+	if password {
+		keyFP = "" // no key: the password is the credential
+	} else {
+		if keyFP == "" {
+			keyFP = p.info.DefaultKey
+		}
+		ks, upErr := s.B.Up.List()
+		found := false
+		for _, k := range ks {
+			if ssh.FingerprintSHA256(k) == keyFP {
+				found = true
 			}
-			local = ls
-		case upErr != nil:
-			return "", upErr
-		default:
-			return "", errors.New("key not in the upstream agent and no key file for it in ~/.ssh (give --key SHA256:…, see `ssh keys`)")
+		}
+		// A key that is not loaded in the agent can still be granted if its key file is in ~/.ssh: the daemon decrypts it with the passphrase
+		// given now and holds it in memory until the grant ends. A wrong passphrase leaves the request open.
+		if !found {
+			path := s.localKeyPath(keyFP)
+			switch {
+			case path != "":
+				ls, err := loadLocalSigner(path, keyFP, d.Passphrase)
+				if err != nil {
+					return "", err
+				}
+				local = ls
+			case upErr != nil:
+				return "", upErr
+			default:
+				return "", errors.New("key not in the upstream agent and no key file for it in ~/.ssh (give --key SHA256:…, see `ssh keys`)")
+			}
 		}
 	}
 	if ok, _ := s.B.St.SetRequestStatus(d.ID, "allowed"); !ok {
@@ -327,6 +343,9 @@ func (s *Service) DecideSSH(d Decision) (string, error) {
 	}
 	g := store.SSHGrant{Sandbox: r.Sandbox, Worktree: r.Worktree, Host: r.Path, KeyFP: keyFP, User: user, HostKeys: p.info.HostKeyFPs,
 		Expires: s.B.now().Add(time.Duration(d.Minutes) * time.Minute), Reason: r.Reason}
+	if password {
+		g.Auth = store.AuthPassword
+	}
 	gid, err := s.B.St.AddGrant(g)
 	if err != nil {
 		return "", err
@@ -337,7 +356,13 @@ func (s *Service) DecideSSH(d Decision) (string, error) {
 		s.B.setLocal(gid, local)
 		source = "key file, decrypted in memory until the grant ends (not loaded into the agent, passphrase not stored)"
 	}
-	s.Hosts.Remember(r.Path, keyFP, user)
+	if password {
+		s.B.setPassword(gid, d.Password)
+		source = "password (typed for this grant, kept in daemon memory, handed to the VM's ssh through askpass; never stored, logged or audited)"
+		s.Hosts.Remember(r.Path, p.info.DefaultKey, user) // keep the key default of the host, remember only the user
+	} else {
+		s.Hosts.Remember(r.Path, keyFP, user)
+	}
 	s.audit("ssh.grant_created", r.Sandbox, r.Worktree, fmt.Sprintf("grant=%d request=%d host=%s key=%s source=%s user=%s minutes=%d", gid, d.ID, r.Path, keyFP, source, user, d.Minutes))
 	p.ch <- pendingResult{grant: &g, note: cleanNote(d.Note)}
 	return fmt.Sprintf("allowed (grant %d)", gid), nil
@@ -412,7 +437,11 @@ func (s *Service) Extend(ctx context.Context, id int64, minutes int) (time.Time,
 	if minutes < 1 || minutes > MaxMinutes {
 		return time.Time{}, fmt.Errorf("duration must be 1..%d minutes", MaxMinutes)
 	}
-	if ks, err := s.B.Up.List(); err == nil && s.B.localSigner(id) == nil {
+	if g.Auth == store.AuthPassword {
+		if !s.B.hasPassword(id) {
+			return time.Time{}, errors.New("the password was removed when the grant ended or the daemon restarted – a new request with the password is needed")
+		}
+	} else if ks, err := s.B.Up.List(); err == nil && s.B.localSigner(id) == nil {
 		inAgent := false
 		for _, k := range ks {
 			if ssh.FingerprintSHA256(k) == g.KeyFP {
@@ -496,6 +525,9 @@ func RenderSSHConfig(active []store.SSHGrant) string {
 		fmt.Fprintf(&b, "Host %s\n  HostName %s\n  User %s\n", h, h, g.User)
 		if port != "" {
 			fmt.Fprintf(&b, "  Port %s\n", port)
+		}
+		if g.Auth == store.AuthPassword {
+			b.WriteString("  PubkeyAuthentication no\n  PreferredAuthentications password,keyboard-interactive\n")
 		}
 	}
 	return b.String()
@@ -683,4 +715,21 @@ func (s *Service) Attempt(ctx context.Context, sandbox, host, port, user string,
 	case <-ctx.Done():
 		return "aborted", ""
 	}
+}
+
+// PasswordFor hands the password of an active password grant of this sandbox to the VM's askpass helper. It answers only for user@host of
+// a grant of the calling sandbox (identity = socket); every other case gets the same "no" so nothing is revealed. Each hand-out is
+// audited (grant, host, user; never the password).
+func (s *Service) PasswordFor(sandbox, host, user string) ([]byte, bool) {
+	host = strings.ToLower(strings.TrimSpace(host))
+	if !hostRe.MatchString(host) || !userRe.MatchString(user) {
+		return nil, false
+	}
+	pw, gid, ok := s.B.Password(sandbox, host, user)
+	if !ok {
+		s.audit("ssh.password_refused", sandbox, "", fmt.Sprintf("host=%s user=%s (no active password grant)", trunc(host, 100), user))
+		return nil, false
+	}
+	s.audit("ssh.password_issued", sandbox, "", fmt.Sprintf("grant=%d host=%s user=%s", gid, host, user))
+	return pw, true
 }

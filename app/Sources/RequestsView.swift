@@ -422,7 +422,7 @@ struct GrantRow: View {
     let g: GrantInfo
     var body: some View {
         ActiveRow(kind: .ssh, icon: "key.fill", title: "\(g.user)@\(g.host)", badge: "SSH", sandbox: g.sandbox,
-                  meta: L("Task %lld", g.id) + (g.folder.isEmpty ? " · " + L("all folders") : " · " + g.folder) + (g.perConnection ? " · " + L("every connection individually") : "") + " · " + g.keyFingerprint,
+                  meta: L("Task %lld", g.id) + (g.folder.isEmpty ? " · " + L("all folders") : " · " + g.folder) + (g.perConnection ? " · " + L("every connection individually") : "") + " · " + (g.isPassword ? L("password login") : g.keyFingerprint),
                   reason: g.reason, createdUnix: g.createdUnix, expiresUnix: g.expiresUnix,
                   extend: Menu("Extend") {
                       Button("+ 15 minutes") { Task { await model.extend(g, minutes: 15) } }
@@ -486,6 +486,9 @@ struct SSHDecisionSheet: View {
     @Local private var trust = false
     @Local private var passphrase = ""
     @FocusState private var passphraseFocused: Bool
+    @Local private var usePassword = false   // password login instead of a key
+    @Local private var password = ""
+    @FocusState private var passwordFocused: Bool
     @Local private var note = ""
     @Local private var error: String?
 
@@ -502,7 +505,9 @@ struct SSHDecisionSheet: View {
     var selectedKey: KeyInfo? { keys.first { $0.fingerprint == key } }
     var notLoaded: Bool { selectedKey.map { $0.loaded == false } ?? false }
     var needsPassphrase: Bool { notLoaded && selectedKey?.encrypted == true }
-    var canAllow: Bool { !key.isEmpty && (!unknownHost || trust) && (!needsPassphrase || !passphrase.isEmpty) }
+    var canAllow: Bool {
+        (!unknownHost || trust) && (usePassword ? !password.isEmpty : (!key.isEmpty && (!needsPassphrase || !passphrase.isEmpty)))
+    }
 
     @ViewBuilder func section<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -550,6 +555,18 @@ struct SSHDecisionSheet: View {
                         }
                     }.frame(maxWidth: .infinity, alignment: .leading)
                 }
+                LabeledContent("Login with") {
+                    Picker("Login with", selection: $usePassword) {
+                        Text("Key").tag(false)
+                        Text("Password").tag(true)
+                    }.pickerStyle(.segmented).labelsHidden().fixedSize()
+                }
+                if usePassword {
+                    SecureField(L("Password of %@ on %@", user.isEmpty ? "…" : user, r.path), text: $password).textFieldStyle(.roundedBorder)
+                        .focused($passwordFocused)
+                        .onAppear { passwordFocused = true }
+                }
+                if !usePassword {
                 LabeledContent("Key") {
                     VStack(alignment: .leading, spacing: 3) {
                         Picker("Key", selection: $key) {
@@ -567,9 +584,20 @@ struct SSHDecisionSheet: View {
                         .focused($passphraseFocused)
                         .onAppear { passphraseFocused = true } // type right away when the field appears
                 }
+                }
             }
 
-            if notLoaded {
+            if usePassword {
+                VStack(alignment: .leading, spacing: 5) {
+                    Label("The password goes into the VM", systemImage: "exclamationmark.triangle.fill")
+                        .font(.caption.bold()).foregroundStyle(.orange)
+                    Text("While this grant lasts, the ssh command in the VM gets this password from Bergfried. The assistant can read it there and could try it on other servers. Bergfried keeps it in memory only: it is not stored and not logged, it is removed when the grant ends, and a new grant needs it again. A key stays on your Mac and is the safer choice where it is possible.")
+                        .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }.padding(10).frame(maxWidth: .infinity, alignment: .leading)
+                    .background(.orange.opacity(0.08), in: RoundedRectangle(cornerRadius: 8))
+            }
+
+            if notLoaded && !usePassword {
                 VStack(alignment: .leading, spacing: 5) {
                     Label("Key not loaded in your ssh-agent", systemImage: "key.slash")
                         .font(.caption.bold()).foregroundStyle(.orange)
@@ -622,25 +650,30 @@ struct SSHDecisionSheet: View {
                 Text("Deny and approve both send the note to the assistant.")
                     .font(.caption).foregroundStyle(.secondary)
                 Spacer()
-                Button("Cancel") { passphrase = ""; dismiss() }.keyboardShortcut(.cancelAction)
+                Button("Cancel") { passphrase = ""; password = ""; dismiss() }.keyboardShortcut(.cancelAction)
                 Button("Deny", role: .destructive) {
-                    passphrase = ""
+                    passphrase = ""; password = ""
                     let n = note
                     Task { _ = await model.decideSSH(SSHDecideBody(id: r.id, allow: false, minutes: 0, keyFingerprint: "", user: "", trustUnknownHost: false, note: n)); dismiss() }
                 }
                 Button("Approve") {
                     let pw = passphrase
-                    passphrase = ""   // do not keep it in the view; after a wrong passphrase it has to be typed again
+                    let pass = password
+                    let byPassword = usePassword
+                    passphrase = ""; password = ""   // do not keep them in the view; after a wrong secret they have to be typed again
                     let n = note
                     Task {
-                        let e = await model.decideSSH(SSHDecideBody(id: r.id, allow: true, minutes: minutes, keyFingerprint: key, user: user, trustUnknownHost: trust, passphrase: pw, note: n))
+                        let e = await model.decideSSH(SSHDecideBody(id: r.id, allow: true, minutes: minutes, keyFingerprint: byPassword ? "" : key, user: user, trustUnknownHost: trust,
+                                                                    passphrase: byPassword ? "" : pw, auth: byPassword ? "password" : "", password: byPassword ? pass : "", note: n))
                         if let e { error = e } else { dismiss() }
                     }
                 }.disabled(!canAllow).keyboardShortcut(.defaultAction)
             }
         }
         .padding(20)
-        .onChange(of: error) { _, e in if e != nil && needsPassphrase { passphraseFocused = true } } // wrong passphrase: the field was cleared
+        .onChange(of: error) { _, e in // a wrong secret: the field was cleared
+            if e != nil && usePassword { passwordFocused = true } else if e != nil && needsPassphrase { passphraseFocused = true }
+        }
         .task {
             // Precedence: the request's wish, then the host default
             if let ru = r.ssh?.requestedUser, !ru.isEmpty { user = ru } else { user = r.ssh?.defaultUser ?? "claude" }
@@ -817,7 +850,7 @@ struct GitGrantSheet: View {
                     ForEach(others, id: \.self) { Text($0).font(.caption) }
                 }
             }
-            Text("The token lives only for this grant, covers only this repository (and the other granted ones of the same owner) and is revoked on GitHub when the grant ends. Within the time the assistant can push to any branch of the repository, including main, unless GitHub protects it.")
+            Text("The token lives only for this grant, covers only this repository (and the other granted ones of the same owner) and is revoked on GitHub when the grant ends. Within the time the assistant can push to any branch of the repository, including main, unless GitHub protects it. With every grant, also a read-only one, it can read the repository's GitHub Actions: runs, logs and artifacts.")
                 .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             if let error { Text(error).foregroundStyle(.red).font(.callout) }
             HStack {
@@ -907,7 +940,7 @@ struct GitWindowSheet: View {
                 Text("Workflow files run code on GitHub with the repository's secrets. The assistant could add a step that sends secrets away or deploys. Tick this only if it really has to change workflows, keep the time short and check the result on GitHub.")
                     .font(.caption).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
             }
-            Text("For this time the sandbox can push to any branch of the repository (including main, unless GitHub protects it), open pull requests and re-run CI without asking. Merging only with the box ticked. Workflow files only with the box below ticked; repository settings never. The assistant cannot end it; you can revoke it at any time. New full access for the same repository replaces the old one.")
+            Text("For this time the sandbox can push to any branch of the repository (including main, unless GitHub protects it), open pull requests and re-run CI without asking. Merging only with the box ticked. Workflow files only with the box below ticked; repository settings never. The assistant cannot end it; you can revoke it at any time. New full access for the same repository replaces the old one. It can also read GitHub Actions: runs, logs and artifacts.")
                 .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             if let error { Text(error).foregroundStyle(.red).font(.callout) }
             HStack {

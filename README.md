@@ -20,7 +20,7 @@ see nothing of your Mac until you say so: files, SSH access and GitHub access ar
 
 <sub>Screenshots with made-up data (taken with [tools/demoapi](tools/demoapi/demoapi.py)).</sub>
 
-4. **SSH keys never leave the Mac.** Bergfried signs *upstream with your real ssh-agent*, only during a grant you created (time window, key, target host key).
+4. **SSH keys never leave the Mac.** Bergfried signs *upstream with your real ssh-agent*, only during a grant you created (time window, key, target host key). For servers that only take a password you can approve with a password instead; that one **does** go into the VM for the length of the grant (see [docs/SECURITY.md](docs/SECURITY.md)).
 5. **GitHub works through your own GitHub App.** The key stays on your Mac; for git an assistant asks for a time-limited grant per task, and merging and CI re-runs are asked every single time (opening a pull request needs no question while a git grant with write access is active). Plain `git push`/`pull` works during a grant.
 6. **Claude and OpenCode are separate.** Each Claude entry is a folder with a Claude session (and Remote Control). OpenCode is one service for the whole sandbox, controlled from the desktop app; both can use the same folder, but not at the same time on the same files.
 
@@ -54,8 +54,8 @@ More: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 |---|---|
 | Browse your files | Names, sizes and dates only; blocklisted places (`~/.ssh`, `~/Library`, `.env`, keys …) never appear |
 | Get a file or folder | Only a read-only **copy**, after your approval |
-| Use SSH | Only during a **grant** (duration, key, host key); the private key never leaves the Mac. Keys with a passphrase that are not loaded in your ssh-agent work too: you type the passphrase per grant, the key stays in memory until the grant ends |
-| Use GitHub | Only through your GitHub App: a short, narrow token during a git grant you approved; merge, PR and CI actions are executed by the daemon after you allowed each one — or, if you open a **full repo access** (1–24 h for one repo), without asking each time (merge only if you tick it) |
+| Use SSH | Only during a **grant** (duration, key, host key); the private key never leaves the Mac. Keys with a passphrase that are not loaded in your ssh-agent work too: you type the passphrase per grant, the key stays in memory until the grant ends. Password-only servers: approve with a password instead of a key; it is kept in the daemon's memory and handed to `ssh` in the VM while the grant lasts (the assistant can read it there) |
+| Use GitHub | Only through your GitHub App: a short, narrow token during a git grant you approved (code, plus reading GitHub Actions: runs, logs, artifacts, via `bergfried-mcp gh`); merge, PR and CI actions are executed by the daemon after you allowed each one — or, if you open a **full repo access** (1–24 h for one repo), without asking each time (merge only if you tick it) |
 | Know your Mac's network address | Yes, without asking: `get_host_address` returns the LAN IP and `.local` name (for links to open on your phone; a port served inside the VM is still only on `127.0.0.1` of the Mac, see [docs/ROADMAP.md](docs/ROADMAP.md)) |
 | Change its own resources | No. You change the **RAM** of a sandbox on its card (pencil next to the value; a running VM restarts, with a warning first) |
 | Anything inside its VM | Yes — install packages (`sudo apt-get install`), run Docker, start servers (reachable on `127.0.0.1` of the Mac). The image has `git`, `gh`, `git-lfs`, `make`, Docker, headless Chromium (screenshots, rendered pages), Claude Code and OpenCode |
@@ -71,7 +71,7 @@ make build            # bin/bergfriedd, bin/bergfried-mcp
 app/build.sh          # app/build/Bergfried.app
 open app/build/Bergfried.app
 ```
-In the app: **Settings → General → Install and start daemon**, **Settings → Base VM → Build now** (once, a few minutes), then **New sandbox**. The sandbox starts with the folder `main`; the **Folders** card of the sandbox lists everything in `~/work` – create a folder (empty or cloned from a Git URL), start Claude in any folder, copy or move a folder to another sandbox, or delete it – and OpenCode is a sandbox-wide service. Sign in once per runtime in the VM, then open Claude from your phone or OpenCode in the desktop app.
+In the app: **Settings → General → Install and start daemon**, **Settings → Base VM → Build now** (once, a few minutes), then **New sandbox**. With a Git repo or a folder as code source the sandbox starts with the folder `main`, an empty sandbox has no folders (and no Claude entries) yet; the **Folders** card of the sandbox lists everything in `~/work` – create a folder (empty or cloned from a Git URL), start Claude in any folder, copy or move a folder to another sandbox, or delete it – and OpenCode is a sandbox-wide service. Sign in once per runtime in the VM, then open Claude from your phone or OpenCode in the desktop app.
 If something fails, the **Diagnostics** menu item shows the daemon log, the updater log and Lima's log per VM. Prefer the terminal? See [docs/testing/setup.md](docs/testing/setup.md). Released builds can update themselves from within the app ([docs/UPDATES.md](docs/UPDATES.md)).
 
 ### OpenCode desktop app

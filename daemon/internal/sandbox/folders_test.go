@@ -405,3 +405,21 @@ func TestShortErrCutsLongText(t *testing.T) {
 		t.Fatal("short errors stay unchanged")
 	}
 }
+
+// An empty new sandbox has no Claude entry (the folder ~/work/main does not exist); with a clone or an import it does.
+func TestSeedFirstFolder(t *testing.T) {
+	m, _ := folderMgr(t)
+	if msg := m.seedFirstFolder("b", false); msg == "" || strings.Contains(msg, "„main“") {
+		t.Fatalf("empty sandbox message = %q", msg)
+	}
+	if ws, _ := m.S.ListWorktrees("b"); len(ws) != 0 {
+		t.Fatalf("empty sandbox got entries: %+v", ws)
+	}
+	if msg := m.seedFirstFolder("b", true); !strings.Contains(msg, "„main“") {
+		t.Fatalf("message = %q", msg)
+	}
+	ws, _ := m.S.ListWorktrees("b")
+	if len(ws) != 1 || ws[0].Name != "main" || ws[0].Path != "work/main" || ws[0].Claude {
+		t.Fatalf("entries = %+v", ws)
+	}
+}

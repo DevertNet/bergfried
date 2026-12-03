@@ -156,8 +156,9 @@ func (b *Broker) localSigner(id int64) *localSigner {
 	return b.local.m[id]
 }
 
-// DropLocal removes and wipes the decrypted key of a grant.
+// DropLocal removes and wipes the decrypted key and the password of a grant.
 func (b *Broker) DropLocal(id int64) {
+	b.dropPassword(id)
 	b.local.mu.Lock()
 	defer b.local.mu.Unlock()
 	if s := b.local.m[id]; s != nil && s.wipe != nil {
@@ -176,6 +177,7 @@ func (b *Broker) SweepLocal() {
 	for _, g := range gs {
 		active[g.ID] = true
 	}
+	b.sweepPasswords(active)
 	b.local.mu.Lock()
 	var gone []int64
 	for id := range b.local.m {

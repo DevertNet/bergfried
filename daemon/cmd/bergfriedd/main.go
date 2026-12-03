@@ -2,6 +2,7 @@
 package main
 
 import (
+	"bufio"
 	"context"
 	"errors"
 	"flag"
@@ -10,6 +11,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"text/tabwriter"
 	"time"
@@ -584,9 +586,19 @@ func sshCmd(ctx context.Context, home string, args []string) error {
 		key := fs.String("key", "", "key fingerprint (SHA256:…); otherwise the host default")
 		user := fs.String("user", "", "user on the target (default: claude)")
 		trust := fs.Bool("trust-host-key", false, "confirm a new host key")
+		pwStdin := fs.Bool("password-stdin", false, "password login instead of a key: read the password (one line) from stdin")
 		_ = fs.Parse(args[2:])
-		r, err := c.DecideSSH(ctx, &pb.DecideSSHRequest{Id: id, Allow: args[0] == "allow", Minutes: int32(*minutes), KeyFingerprint: *key,
-			User: *user, TrustUnknownHost: *trust})
+		req := &pb.DecideSSHRequest{Id: id, Allow: args[0] == "allow", Minutes: int32(*minutes), KeyFingerprint: *key,
+			User: *user, TrustUnknownHost: *trust}
+		if *pwStdin {
+			line, err := bufio.NewReader(os.Stdin).ReadString('\n')
+			if err != nil && line == "" {
+				return fmt.Errorf("no password on stdin")
+			}
+			req.Auth, req.Password = "password", []byte(strings.TrimRight(line, "\r\n"))
+			defer clear(req.Password)
+		}
+		r, err := c.DecideSSH(ctx, req)
 		if err != nil {
 			return err
 		}

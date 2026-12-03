@@ -618,7 +618,7 @@ func (s *Service) Credential(ctx context.Context, sandbox, host, path string) (u
 	if wf {
 		perms["workflows"] = "write"
 	}
-	tok, err := s.App.Mint(ctx, inst, repos, perms)
+	tok, actions, err := s.mintGitToken(ctx, inst, repos, perms)
 	if err != nil {
 		if wf {
 			return "", "", fmt.Errorf("%w (for workflow files the GitHub App needs the permission \"Workflows: Read and write\": add it in the app's settings on GitHub and accept it for the installation, see Settings → GitHub)", err)
@@ -633,8 +633,28 @@ func (s *Service) Credential(ctx context.Context, sandbox, host, path string) (u
 	if wf {
 		extra = " workflows=write"
 	}
+	if actions {
+		extra += " actions=read"
+	}
 	s.audit("git.token", sandbox, "", fmt.Sprintf("owner=%s repos=%s contents=%s%s until=%s", owner, strings.Join(repos, ","), perm, extra, tok.ExpiresAt.Format(time.RFC3339)))
 	return "x-access-token", tok.Token, nil
+}
+
+// mintGitToken mints the token of a grant with `actions: read` on top of perms, so the assistant can debug CI with gh (runs,
+// full logs, artifacts). It never gets actions:write: re-runs stay behind the user's yes. An app or installation without the
+// Actions permission is refused by GitHub (422); git must keep working then, so the token is minted without it.
+func (s *Service) mintGitToken(ctx context.Context, inst int64, repos []string, perms map[string]string) (ghapp.Token, bool, error) {
+	withActions := map[string]string{"actions": "read"}
+	for k, v := range perms {
+		withActions[k] = v
+	}
+	tok, err := s.App.Mint(ctx, inst, repos, withActions)
+	var ae *ghapp.APIError
+	if errors.As(err, &ae) && ae.Status == 422 {
+		tok, err = s.App.Mint(ctx, inst, repos, perms)
+		return tok, false, err
+	}
+	return tok, err == nil, err
 }
 
 // ---- release, expiry, revocation ----

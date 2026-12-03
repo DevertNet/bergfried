@@ -219,6 +219,7 @@ type grantJ struct {
 	HostKeyFPs []string `json:"host_key_fingerprints"`
 	Reason     string   `json:"reason"`
 	Created    int64    `json:"created_unix"` // the app draws the remaining time against the whole length
+	Auth       string   `json:"auth"`         // "password" for a password grant, empty for a key
 }
 type auditJ struct {
 	TS      int64  `json:"ts_unix"`
@@ -1040,6 +1041,8 @@ func (s *Server) sshDecide(w http.ResponseWriter, r *http.Request) {
 		User             string `json:"user"`
 		TrustUnknownHost bool   `json:"trust_unknown_host"`
 		Passphrase       string `json:"passphrase"` // only for a key that is not loaded in the agent; never stored or logged
+		Auth             string `json:"auth"`       // "password": password grant (no key)
+		Password         string `json:"password"`   // for auth=password; kept in daemon memory only, never stored or logged
 		Note             string `json:"note"`       // optional message for the agent
 	}
 	if err := decode(r, &q); err != nil {
@@ -1047,7 +1050,7 @@ func (s *Server) sshDecide(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	msg, err := s.SSH.DecideSSH(broker.Decision{ID: q.ID, Allow: q.Allow, Minutes: q.Minutes, KeyFP: q.Key, User: q.User,
-		TrustUnknownHost: q.TrustUnknownHost, Passphrase: []byte(q.Passphrase), Note: q.Note})
+		TrustUnknownHost: q.TrustUnknownHost, Passphrase: []byte(q.Passphrase), Auth: q.Auth, Password: []byte(q.Password), Note: q.Note})
 	if err != nil {
 		fail(w, 409, err)
 		return
@@ -1065,7 +1068,7 @@ func (s *Server) grants(w http.ResponseWriter, r *http.Request) {
 	now := time.Now()
 	for _, g := range gs {
 		out = append(out, grantJ{g.ID, g.Sandbox, g.Worktree, g.Host, g.KeyFP, g.User, g.Expires.Unix(), g.PerConn, g.Revoked,
-			!g.Revoked && g.Expires.After(now), g.HostKeys, g.Reason, g.Created.Unix()})
+			!g.Revoked && g.Expires.After(now), g.HostKeys, g.Reason, g.Created.Unix(), g.Auth})
 	}
 	writeJSON(w, 200, out)
 }

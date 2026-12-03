@@ -136,6 +136,7 @@ func (s *Store) migrate() error {
 		_, _ = s.DB.Exec(`ALTER TABLE sandboxes ADD COLUMN opencode_port INTEGER NOT NULL DEFAULT 0`)
 		_, _ = s.DB.Exec(`ALTER TABLE sandboxes ADD COLUMN opencode INTEGER NOT NULL DEFAULT 0`)
 		_, _ = s.DB.Exec(`ALTER TABLE ssh_grants ADD COLUMN reason TEXT`)
+		_, _ = s.DB.Exec(`ALTER TABLE ssh_grants ADD COLUMN auth TEXT NOT NULL DEFAULT ''`)
 		_, _ = s.DB.Exec(`ALTER TABLE git_grants ADD COLUMN is_window INTEGER NOT NULL DEFAULT 0`)
 		_, _ = s.DB.Exec(`ALTER TABLE git_grants ADD COLUMN can_merge INTEGER NOT NULL DEFAULT 0`)
 		_, _ = s.DB.Exec(`ALTER TABLE git_grants ADD COLUMN can_workflows INTEGER NOT NULL DEFAULT 0`)
@@ -403,24 +404,28 @@ type SSHGrant struct {
 	PerConn, Revoked        bool
 	Created                 time.Time
 	Reason                  string // the assistant's reason of the request that led to the grant (display text)
+	Auth                    string // "" = key (agent or key file), AuthPassword = password handed out to the VM's ssh through askpass
 }
 
+// AuthPassword marks a grant that works with a password instead of a key. The password itself is never stored (daemon memory only).
+const AuthPassword = "password"
+
 func (s *Store) AddGrant(g SSHGrant) (int64, error) {
-	res, err := s.DB.Exec(`INSERT INTO ssh_grants(sandbox,worktree,host,key_fp,user,hostkeys,expires,per_conn,created,reason) VALUES(?,?,?,?,?,?,?,?,?,?)`,
-		g.Sandbox, g.Worktree, g.Host, g.KeyFP, g.User, strings.Join(g.HostKeys, ","), g.Expires.Unix(), g.PerConn, time.Now().Unix(), g.Reason)
+	res, err := s.DB.Exec(`INSERT INTO ssh_grants(sandbox,worktree,host,key_fp,user,hostkeys,expires,per_conn,created,reason,auth) VALUES(?,?,?,?,?,?,?,?,?,?,?)`,
+		g.Sandbox, g.Worktree, g.Host, g.KeyFP, g.User, strings.Join(g.HostKeys, ","), g.Expires.Unix(), g.PerConn, time.Now().Unix(), g.Reason, g.Auth)
 	if err != nil {
 		return 0, err
 	}
 	return res.LastInsertId()
 }
 
-const grantCols = `id,sandbox,COALESCE(worktree,''),host,key_fp,user,hostkeys,expires,per_conn,revoked,created,COALESCE(reason,'')`
+const grantCols = `id,sandbox,COALESCE(worktree,''),host,key_fp,user,hostkeys,expires,per_conn,revoked,created,COALESCE(reason,''),COALESCE(auth,'')`
 
 func scanGrant(sc interface{ Scan(...any) error }) (SSHGrant, error) {
 	var g SSHGrant
 	var hk string
 	var exp, cr int64
-	err := sc.Scan(&g.ID, &g.Sandbox, &g.Worktree, &g.Host, &g.KeyFP, &g.User, &hk, &exp, &g.PerConn, &g.Revoked, &cr, &g.Reason)
+	err := sc.Scan(&g.ID, &g.Sandbox, &g.Worktree, &g.Host, &g.KeyFP, &g.User, &hk, &exp, &g.PerConn, &g.Revoked, &cr, &g.Reason, &g.Auth)
 	if hk != "" {
 		g.HostKeys = strings.Split(hk, ",")
 	}

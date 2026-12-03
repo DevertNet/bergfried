@@ -26,6 +26,7 @@ const (
 	SandboxAPI_RequestSSH_FullMethodName         = "/bergfried.v1.SandboxAPI/RequestSSH"
 	SandboxAPI_ReleaseSSH_FullMethodName         = "/bergfried.v1.SandboxAPI/ReleaseSSH"
 	SandboxAPI_SSHAttempt_FullMethodName         = "/bergfried.v1.SandboxAPI/SSHAttempt"
+	SandboxAPI_SSHPassword_FullMethodName        = "/bergfried.v1.SandboxAPI/SSHPassword"
 	SandboxAPI_RequestGitHubToken_FullMethodName = "/bergfried.v1.SandboxAPI/RequestGitHubToken"
 	SandboxAPI_RequestGitAccess_FullMethodName   = "/bergfried.v1.SandboxAPI/RequestGitAccess"
 	SandboxAPI_ReleaseGitAccess_FullMethodName   = "/bergfried.v1.SandboxAPI/ReleaseGitAccess"
@@ -53,6 +54,8 @@ type SandboxAPIClient interface {
 	ReleaseSSH(ctx context.Context, in *SSHReleaseRequest, opts ...grpc.CallOption) (*SSHReleaseResult, error)
 	// Report of an SSH attempt from the VM (ssh hook): creates – without blocking – a request in the app.
 	SSHAttempt(ctx context.Context, in *SSHAttemptRequest, opts ...grpc.CallOption) (*SSHAttemptResult, error)
+	// Askpass of the VM's ssh: the password of an active password grant of the calling sandbox for user@host (found=false in every other case).
+	SSHPassword(ctx context.Context, in *SSHPasswordRequest, opts ...grpc.CallOption) (*SSHPasswordResult, error)
 	// GitHub access (token per sandbox, lives in the VM): if the token or access to a repo is missing this starts the token flow
 	// in the app; blocks until the user has decided.
 	RequestGitHubToken(ctx context.Context, in *GitHubTokenRequest, opts ...grpc.CallOption) (*GitHubTokenResult, error)
@@ -148,6 +151,16 @@ func (c *sandboxAPIClient) SSHAttempt(ctx context.Context, in *SSHAttemptRequest
 	return out, nil
 }
 
+func (c *sandboxAPIClient) SSHPassword(ctx context.Context, in *SSHPasswordRequest, opts ...grpc.CallOption) (*SSHPasswordResult, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(SSHPasswordResult)
+	err := c.cc.Invoke(ctx, SandboxAPI_SSHPassword_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *sandboxAPIClient) RequestGitHubToken(ctx context.Context, in *GitHubTokenRequest, opts ...grpc.CallOption) (*GitHubTokenResult, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(GitHubTokenResult)
@@ -236,6 +249,8 @@ type SandboxAPIServer interface {
 	ReleaseSSH(context.Context, *SSHReleaseRequest) (*SSHReleaseResult, error)
 	// Report of an SSH attempt from the VM (ssh hook): creates – without blocking – a request in the app.
 	SSHAttempt(context.Context, *SSHAttemptRequest) (*SSHAttemptResult, error)
+	// Askpass of the VM's ssh: the password of an active password grant of the calling sandbox for user@host (found=false in every other case).
+	SSHPassword(context.Context, *SSHPasswordRequest) (*SSHPasswordResult, error)
 	// GitHub access (token per sandbox, lives in the VM): if the token or access to a repo is missing this starts the token flow
 	// in the app; blocks until the user has decided.
 	RequestGitHubToken(context.Context, *GitHubTokenRequest) (*GitHubTokenResult, error)
@@ -281,6 +296,9 @@ func (UnimplementedSandboxAPIServer) ReleaseSSH(context.Context, *SSHReleaseRequ
 }
 func (UnimplementedSandboxAPIServer) SSHAttempt(context.Context, *SSHAttemptRequest) (*SSHAttemptResult, error) {
 	return nil, status.Error(codes.Unimplemented, "method SSHAttempt not implemented")
+}
+func (UnimplementedSandboxAPIServer) SSHPassword(context.Context, *SSHPasswordRequest) (*SSHPasswordResult, error) {
+	return nil, status.Error(codes.Unimplemented, "method SSHPassword not implemented")
 }
 func (UnimplementedSandboxAPIServer) RequestGitHubToken(context.Context, *GitHubTokenRequest) (*GitHubTokenResult, error) {
 	return nil, status.Error(codes.Unimplemented, "method RequestGitHubToken not implemented")
@@ -450,6 +468,24 @@ func _SandboxAPI_SSHAttempt_Handler(srv interface{}, ctx context.Context, dec fu
 	return interceptor(ctx, in, info, handler)
 }
 
+func _SandboxAPI_SSHPassword_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SSHPasswordRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(SandboxAPIServer).SSHPassword(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: SandboxAPI_SSHPassword_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(SandboxAPIServer).SSHPassword(ctx, req.(*SSHPasswordRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _SandboxAPI_RequestGitHubToken_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(GitHubTokenRequest)
 	if err := dec(in); err != nil {
@@ -610,6 +646,10 @@ var SandboxAPI_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "SSHAttempt",
 			Handler:    _SandboxAPI_SSHAttempt_Handler,
+		},
+		{
+			MethodName: "SSHPassword",
+			Handler:    _SandboxAPI_SSHPassword_Handler,
 		},
 		{
 			MethodName: "RequestGitHubToken",

@@ -56,7 +56,8 @@ type Broker struct {
 	// ConfirmEach asks after each connection for grants with per_connection; nil = refuse.
 	ConfirmEach func(g store.SSHGrant, hostKeyFP string) bool
 
-	local localStore // decrypted passphrase keys by grant id (memory only)
+	local localStore    // decrypted passphrase keys by grant id (memory only)
+	pw    passwordStore // passwords of password grants by grant id (memory only)
 }
 
 func (b *Broker) now() time.Time {
@@ -112,6 +113,9 @@ func (c *Conn) List() ([]*agent.Key, error) {
 	}
 	want := map[string]bool{}
 	for _, g := range gs {
+		if g.Auth == store.AuthPassword {
+			continue // a password grant has no key
+		}
 		want[g.KeyFP] = true
 	}
 	ks, err := c.b.Up.List()
@@ -129,6 +133,9 @@ func (c *Conn) List() ([]*agent.Key, error) {
 	}
 	// keys decrypted for a grant (not in the upstream agent)
 	for _, g := range gs {
+		if g.Auth == store.AuthPassword {
+			continue
+		}
 		if ls := c.b.localSigner(g.ID); ls != nil && !have[g.KeyFP] {
 			pk := ls.PublicKey()
 			out = append(out, &agent.Key{Format: pk.Type(), Blob: pk.Marshal(), Comment: "bergfried"})
@@ -175,7 +182,7 @@ func (c *Conn) SignWithFlags(key ssh.PublicKey, data []byte, flags agent.Signatu
 	}
 	var match *store.SSHGrant
 	for _, g := range c.b.active(c.sandbox) {
-		if g.KeyFP != fp {
+		if g.Auth == store.AuthPassword || g.KeyFP != fp {
 			continue
 		}
 		for _, h := range g.HostKeys {
