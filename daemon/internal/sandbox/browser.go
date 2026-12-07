@@ -191,6 +191,11 @@ func (m *Manager) BrowserStart(ctx context.Context, sandbox string) error {
 	if err != nil {
 		return err
 	}
+	// The hint text for the assistants (it names the browser and the download folder) is rewritten at every VM start; do it here too so
+	// the browser does not have to wait for the next start.
+	if err := m.InstallHelpers(ctx, s.VM, sandbox, s.OpenCode); err != nil {
+		return err
+	}
 	if err := m.runBrowser(ctx, s.VM, b); err != nil {
 		return err
 	}
