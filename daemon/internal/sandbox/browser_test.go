@@ -22,6 +22,7 @@ func TestBrowserComposeExposure(t *testing.T) {
 		`"172.29.200.1:9222:9223"`,
 		"subnet: 172.29.200.0/24",
 		BrowserImage,
+		"./downloads:/home/neko/Downloads",
 	} {
 		if !strings.Contains(c, want) {
 			t.Errorf("compose lacks %s:\n%s", want, c)
@@ -46,6 +47,7 @@ func TestBrowserSetupScript(t *testing.T) {
 		"DeveloperToolsAvailability",   // policy override
 		"@playwright/mcp@" + PlaywrightMCPVersion,
 		`--cdp-endpoint "http://172.29.200.1:9222"`,
+		"DownloadRestrictions", // the image blocks every download by policy
 		"docker compose up -d",
 		"docker compose restart cdp-proxy", // new network namespace after neko restarts
 		"umask 077",                        // .env with the passwords is private

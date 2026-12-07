@@ -8,6 +8,7 @@ Spike results and image findings: [browser-spike.md](browser-spike.md). **Not ye
 4. In the VM (`bergfriedd shell bftest-browser`): `claude mcp list` shows `browser`; `curl http://172.29.200.1:9222/json/version` answers; on the Mac `curl http://127.0.0.1:9222/json/version` must **not** answer (CDP is not forwarded).
 5. Ask Claude in a folder to open a page with the browser tool; the page appears in the watched window. Log in to a test site by hand, then ask Claude to read a page that needs the login.
 6. Stop the VM and start it again: the browser comes back (if it was on) and the login is still there. *Delete logins …* stops it and removes the profile.
+6b. Download a file in the watched browser: it appears in `~/.bergfried-browser/downloads` in the VM (existing sandboxes: press *Restart browser* to apply).
 7. Two sandboxes with the browser on at once get different ports (`ss -ltn` on the Mac).
 8. Delete the test sandbox (`bergfriedd delete bftest-browser --force`).
 

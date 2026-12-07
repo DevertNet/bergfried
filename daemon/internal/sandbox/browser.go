@@ -236,6 +236,7 @@ services:
       - ./supervisord.conf:/etc/neko/supervisord/chromium.conf:ro
       - ./policies.json:/etc/chromium/policies/managed/policies.json:ro
       - chromium-profile:/home/neko/.config/chromium
+      - ./downloads:/home/neko/Downloads
     environment:
       NEKO_DESKTOP_SCREEN: 1280x720@30
       NEKO_WEBRTC_UDPMUX: "%[3]d"
@@ -269,7 +270,7 @@ func browserSetupScript(b store.Browser) string {
 	// The user password is not used by the app; it only has to differ from the admin password.
 	userPW := "u" + b.Password
 	return fmt.Sprintf(`set -e
-D="$HOME/%[1]s"; mkdir -p "$D"; cd "$D"
+D="$HOME/%[1]s"; mkdir -p "$D" "$D/downloads"; chmod 777 "$D/downloads"; cd "$D"
 IMG=%[2]s
 # Node for Playwright MCP (the base VM has none)
 if ! command -v node >/dev/null 2>&1 || [ "$(node -p 'process.versions.node.split(".")[0]')" -lt 20 ]; then
@@ -280,7 +281,7 @@ playwright-mcp --version 2>/dev/null | grep -q '%[3]s' || sudo npm install -g @p
 docker image inspect "$IMG" >/dev/null 2>&1 || docker pull -q "$IMG" >/dev/null
 docker run --rm --entrypoint cat "$IMG" /etc/neko/supervisord/chromium.conf | sed 's/--bwsi/--remote-debugging-port=9222/' > supervisord.conf
 grep -q -- '--remote-debugging-port=9222' supervisord.conf || { echo "unexpected chromium.conf in the Neko image (no --bwsi)"; exit 1; }
-docker run --rm --entrypoint cat "$IMG" /etc/chromium/policies/managed/policies.json | sed -E 's/("DeveloperToolsAvailability"[[:space:]]*:[[:space:]]*)2/\1 1/; s/("DefaultCookiesSetting"[[:space:]]*:[[:space:]]*)4/\1 1/' > policies.json
+docker run --rm --entrypoint cat "$IMG" /etc/chromium/policies/managed/policies.json | sed -E 's/("DeveloperToolsAvailability"[[:space:]]*:[[:space:]]*)2/\1 1/; s/("DefaultCookiesSetting"[[:space:]]*:[[:space:]]*)4/\1 1/; s/("DownloadRestrictions"[[:space:]]*:[[:space:]]*)3/\1 0/' > policies.json
 grep -Eq '"DeveloperToolsAvailability"[[:space:]]*:[[:space:]]*1' policies.json || { echo "unexpected policies.json in the Neko image (DeveloperToolsAvailability)"; exit 1; }
 umask 077
 printf 'NEKO_ADMIN_PW=%%s\nNEKO_USER_PW=%%s\n' '%[4]s' '%[5]s' > .env
