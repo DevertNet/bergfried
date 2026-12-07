@@ -1,6 +1,6 @@
 # Browser for the assistants (design notes, postponed)
 
-Status: **postponed by decision (2026-11-18).** Nothing is implemented. This page keeps the analysis of two options so it need not be redone.
+Status: **option B is implemented** (2026-12-07): first with Neko (WebRTC, spike and first version, 2.2 GB image, Firefox could not show it because of loopback WebRTC), now with Xvfb + x11vnc + noVNC; see [testing/browser-spike.md](../testing/browser-spike.md) for the spike and [SECURITY.md](../SECURITY.md) for the trade-offs. Option A (agweb on the Mac) stays postponed; the analysis below is kept so it need not be redone.
 Today the VM image has headless `chromium` only (see [ARCHITECTURE.md](../ARCHITECTURE.md)).
 
 ## Option A: agweb on the Mac, bridged by the daemon
@@ -38,5 +38,8 @@ Not tried.
 
 Stages: (1) template and skill only (Xvfb, noVNC, Playwright MCP, guidance text); (2) button and port handling in the app; (3) route the browser through the egress proxy once it exists, to approve domains.
 
-## Recommendation when this is picked up again
+## Decision
+Option B with VNC (noVNC) from Debian packages (about 100–200 MB instead of 2.2 GB, works in every browser); Playwright MCP for Claude over CDP, guarded on the Mac. Open: OpenCode MCP registration, embedded view, packages in the base VM, KasmVNC for a better picture and clipboard.
+
+## Recommendation when option A is picked up again
 Start with option B stages 1 and 2. Consider option A later as an optional Mac-only backend if agweb's dashboard and focus behaviour are wanted; run the spike first.

@@ -257,6 +257,7 @@ struct SandboxCard: View {
                 ClaudeServiceCard(s: s)
                 OpenCodeServiceCard(s: s)
             }.fixedSize(horizontal: false, vertical: true)
+            BrowserServiceCard(s: s).fixedSize(horizontal: false, vertical: true)
             FoldersCard(s: s)
         }
     }
