@@ -535,7 +535,7 @@ type Browser struct {
 	Sandbox  string
 	Enabled  bool
 	WebPort  int
-	RTCPort  int
+	CDPPort  int // column rtc_port (Neko era); now the local port Bergfried holds on the Mac for the VM's DevTools port
 	Password string
 }
 
@@ -543,7 +543,7 @@ type Browser struct {
 func (s *Store) GetBrowser(sandbox string) (Browser, error) {
 	b := Browser{Sandbox: sandbox}
 	var en int
-	err := s.DB.QueryRow(`SELECT enabled,web_port,rtc_port,password FROM browsers WHERE sandbox=?`, sandbox).Scan(&en, &b.WebPort, &b.RTCPort, &b.Password)
+	err := s.DB.QueryRow(`SELECT enabled,web_port,rtc_port,password FROM browsers WHERE sandbox=?`, sandbox).Scan(&en, &b.WebPort, &b.CDPPort, &b.Password)
 	if err == sql.ErrNoRows {
 		return b, nil
 	}
@@ -562,7 +562,7 @@ func (s *Store) ListBrowsers() ([]Browser, error) {
 	for rows.Next() {
 		var b Browser
 		var en int
-		if err := rows.Scan(&b.Sandbox, &en, &b.WebPort, &b.RTCPort, &b.Password); err != nil {
+		if err := rows.Scan(&b.Sandbox, &en, &b.WebPort, &b.CDPPort, &b.Password); err != nil {
 			return nil, err
 		}
 		b.Enabled = en != 0
@@ -577,6 +577,6 @@ func (s *Store) SaveBrowser(b Browser) error {
 	if b.Enabled {
 		en = 1
 	}
-	_, err := s.DB.Exec(`INSERT OR REPLACE INTO browsers(sandbox,enabled,web_port,rtc_port,password) VALUES(?,?,?,?,?)`, b.Sandbox, en, b.WebPort, b.RTCPort, b.Password)
+	_, err := s.DB.Exec(`INSERT OR REPLACE INTO browsers(sandbox,enabled,web_port,rtc_port,password) VALUES(?,?,?,?,?)`, b.Sandbox, en, b.WebPort, b.CDPPort, b.Password)
 	return err
 }

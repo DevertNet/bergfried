@@ -711,7 +711,7 @@
 "browser on" = "Browser läuft";
 "browser off" = "Browser aus";
 "The assistant can use it; logins stay available to it." = "Der Assistent kann ihn nutzen; Logins stehen ihm zur Verfügung.";
-"First start downloads about 2 GB." = "Beim ersten Start werden etwa 2 GB geladen.";
+"First start installs a few packages." = "Beim ersten Start werden ein paar Pakete installiert.";
 "Show browser" = "Browser anzeigen";
 "Stop browser" = "Browser stoppen";
 "Restart browser" = "Browser neu starten";
