@@ -14,4 +14,6 @@ Spike results and image findings: [browser-spike.md](browser-spike.md). **Not ye
 
 **Firefox:** the view stays on the Neko loading screen because Firefox ignores loopback WebRTC candidates (`media.peerconnection.ice.loopback`, about:config, set to `true` to allow). Found 2026-12-03: Chromium-based in-app browser connected, Firefox did not. The app therefore opens the view in Chrome, Edge, Brave, Arc, Chromium or Vivaldi if installed, else in the default browser. Safari not tested.
 
+**Confirmed by the maintainer (2026-12-03/07):** mouse and keyboard in the Neko view work very well in Chromium-based browsers. Clipboard and non-US layouts were not reported separately.
+
 Open points to check and record here: WebRTC through Lima over UDP or the TCP mux, clipboard and keyboard layouts, Chromium "restore pages" bubble after a restart (`exit_type: Crashed` in the spike), whether the `DefaultCookiesSetting` policy replaces the Preferences fix.
