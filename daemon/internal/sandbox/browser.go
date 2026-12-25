@@ -3,6 +3,7 @@ package sandbox
 import (
 	"context"
 	"crypto/rand"
+	_ "embed"
 	"fmt"
 	"hash/fnv"
 	"math/big"
@@ -35,6 +36,19 @@ const (
 
 	browserDir = ".bergfried-browser"
 )
+
+// browserPasteJS is added to the noVNC page: ⌘V pastes the Mac's clipboard into the remote browser.
+//
+//go:embed browser_paste.js
+var browserPasteJS string
+
+// browserClipboardSh makes Chromium see what x11vnc put into the clipboard.
+//
+//go:embed browser_clipboard.sh
+var browserClipboardSh string
+
+// browserPolicy are the managed Chromium policies: no offer to save passwords (the assistant could read them).
+const browserPolicy = `{"PasswordManagerEnabled": false}`
 
 // BrowserInfo is what the API shows about a sandbox's browser.
 type BrowserInfo struct {
@@ -307,7 +321,7 @@ func tail(s string, n int) string {
 	return s
 }
 
-var browserUnits = []string{"bergfried-browser-xvfb", "bergfried-browser-openbox", "bergfried-browser-vnc", "bergfried-browser-novnc", "bergfried-browser-chromium"}
+var browserUnits = []string{"bergfried-browser-xvfb", "bergfried-browser-openbox", "bergfried-browser-vnc", "bergfried-browser-clipboard", "bergfried-browser-novnc", "bergfried-browser-chromium"}
 
 // browserUnitFiles renders the systemd units. They run as the VM user, order themselves behind the
 // display and are enabled, so the browser also returns after a VM start even before the daemon asks.
@@ -325,8 +339,10 @@ func browserUnitFiles(b store.Browser) map[string]string {
 		// No TCP port: noVNC reaches x11vnc through a socket in /tmp (an open VNC port would be forwarded to the Mac by Lima).
 		"bergfried-browser-vnc": svc("VNC server (socket only)", "bergfried-browser-xvfb", "",
 			fmt.Sprintf("/usr/bin/x11vnc -display %s -rfbport 0 -unixsock %s -rfbauth __HOME__/%s/vncpass -forever -shared -noxdamage", browserDisplay, browserVNCSock, browserDir)),
+		"bergfried-browser-clipboard": svc("clipboard", "bergfried-browser-xvfb", "",
+			fmt.Sprintf("/bin/sh __HOME__/%s/clipboard.sh", browserDir)),
 		"bergfried-browser-novnc": svc("noVNC web page", "bergfried-browser-vnc", "",
-			fmt.Sprintf("/usr/bin/websockify --web /usr/share/novnc --unix-target=%s 127.0.0.1:%d", browserVNCSock, b.WebPort)),
+			fmt.Sprintf("/usr/bin/websockify --web __HOME__/%s/web --unix-target=%s 127.0.0.1:%d", browserDir, browserVNCSock, b.WebPort)),
 		"bergfried-browser-chromium": svc("Chromium", "bergfried-browser-openbox", "",
 			fmt.Sprintf("/usr/bin/chromium --user-data-dir=__HOME__/%s/profile --no-first-run --no-default-browser-check --disable-dev-shm-usage --window-position=0,0 --window-size=1280,800 --start-maximized --remote-debugging-port=%d", browserDir, b.CDPPort)),
 	}
@@ -355,12 +371,25 @@ func browserSetupScript(b store.Browser) string {
 	return fmt.Sprintf(`set -e
 D="$HOME/%[1]s"; mkdir -p "$D" "$HOME/Downloads"
 need=""
-for p in xvfb x11vnc novnc websockify openbox chromium; do dpkg -s "$p" >/dev/null 2>&1 || need="$need $p"; done
+for p in xvfb x11vnc novnc websockify openbox chromium xclip; do dpkg -s "$p" >/dev/null 2>&1 || need="$need $p"; done
 if ! command -v node >/dev/null 2>&1 || [ "$(node -p 'process.versions.node.split(".")[0]')" -lt 20 ]; then need="$need nodejs npm"; fi
 if [ -n "$need" ]; then sudo apt-get update -qq >/dev/null; sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq $need >/dev/null; fi
 playwright-mcp --version 2>/dev/null | grep -q '%[2]s' || sudo npm install -g @playwright/mcp@%[2]s >/dev/null 2>&1
 umask 077
 x11vnc -storepasswd '%[3]s' "$D/vncpass" >/dev/null 2>&1
+# noVNC page: the Debian files (links) plus the paste script
+rm -rf "$D/web"; mkdir "$D/web"
+ln -s /usr/share/novnc/* "$D/web/"
+rm "$D/web/vnc.html"
+sed 's#</body>#<script type="module" src="bergfried-paste.js"></script></body>#' /usr/share/novnc/vnc.html > "$D/web/vnc.html"
+cat > "$D/web/bergfried-paste.js" <<'PASTEJS'
+%[8]sPASTEJS
+cat > "$D/clipboard.sh" <<'CLIPSH'
+%[10]sCLIPSH
+sudo mkdir -p /etc/chromium/policies/managed
+echo '%[9]s' | sudo tee /etc/chromium/policies/managed/bergfried.json >/dev/null
+sudo chmod 755 /etc/chromium /etc/chromium/policies /etc/chromium/policies/managed
+sudo chmod 644 /etc/chromium/policies/managed/bergfried.json
 %[4]ssudo systemctl daemon-reload
 sudo systemctl enable %[5]s >/dev/null 2>&1
 sudo systemctl restart %[5]s
@@ -375,7 +404,7 @@ if command -v claude >/dev/null 2>&1; then
   claude mcp remove browser --scope user >/dev/null 2>&1 || true
   claude mcp add --transport stdio --scope user browser -- playwright-mcp --cdp-endpoint "http://127.0.0.1:%[7]d"
 fi
-echo browser-ok`, browserDir, PlaywrightMCPVersion, vncPassword(b.Password), units.String(), strings.Join(browserUnits, " "), b.WebPort, b.CDPPort)
+echo browser-ok`, browserDir, PlaywrightMCPVersion, vncPassword(b.Password), units.String(), strings.Join(browserUnits, " "), b.WebPort, b.CDPPort, browserPasteJS, browserPolicy, browserClipboardSh)
 }
 
 // browserStopScript stops and disables the units and unregisters the MCP server (the profile stays).

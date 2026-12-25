@@ -29,6 +29,9 @@ func TestBrowserUnitsExposure(t *testing.T) {
 	if !strings.Contains(u["bergfried-browser-xvfb"], "-nolisten tcp") {
 		t.Error("Xvfb must not listen on TCP")
 	}
+	if !strings.Contains(u["bergfried-browser-novnc"], "--web __HOME__/.bergfried-browser/web ") {
+		t.Error("noVNC must serve the page with the paste script")
+	}
 	if c := u["bergfried-browser-chromium"]; !strings.Contains(c, "--remote-debugging-port=43510") || !strings.Contains(c, "--user-data-dir=") {
 		t.Errorf("chromium needs the guarded CDP port and a profile:\n%s", c)
 	}
@@ -53,6 +56,12 @@ func TestBrowserSetupScript(t *testing.T) {
 		"systemctl enable",
 		"umask 077", // the password file is private
 		"bergfried-browser-chromium.service",
+		`{"PasswordManagerEnabled": false}`,
+		"/etc/chromium/policies/managed/bergfried.json",
+		`<script type="module" src="bergfried-paste.js">`,
+		browserPasteJS + "PASTEJS\n", // the heredoc ends right after the script
+		browserClipboardSh + "CLIPSH\n",
+		"chromium xclip; do",
 	} {
 		if !strings.Contains(s, want) {
 			t.Errorf("setup script lacks %q", want)
